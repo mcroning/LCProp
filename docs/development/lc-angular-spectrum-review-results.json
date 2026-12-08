@@ -1,0 +1,41 @@
+{
+  "review_date": "2026-12-08",
+  "base": "fa39073a7f71ee159986c05acb316112a0049931",
+  "initial_implementation": "79b39068121ce3a82ad34c2bcf94a9ffcfa311a0",
+  "corrected_finding": "Parity-projected null modes could compete with physical modes at zero/negative beta. A parity-subspace spectral shift corrects selection and is removed from physical diagnostics.",
+  "tests": {
+    "tests": "48",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0",
+    "time": "7.089"
+  },
+  "numerical_properties": {
+    "test_eigenmode_propagation_converges_quadratically": {
+      "eigen_residual": "7.905427254266827e-12",
+      "propagation_errors": "[1.520950421276771e-07, 3.802355137462327e-08, 9.505819658255098e-09]"
+    },
+    "test_weak_angle_agreement_with_previous_fresnel_solver[static]": {
+      "relative_field_error": "7.249768186281268e-07",
+      "max_director_difference": "1.893152301590817e-12"
+    },
+    "test_weak_angle_agreement_with_previous_fresnel_solver[td]": {
+      "relative_field_error": "7.249807045332066e-07",
+      "max_director_difference": "3.72257780156815e-13"
+    }
+  },
+  "test_files": [
+    "tests/test_lc_angular_spectrum.py",
+    "tests/test_optical_substeps.py",
+    "tests/test_soliton_existence.py",
+    "tests/test_soliton_trans.py",
+    "tests/test_timedependent_checkpoint.py",
+    "tests/test_unified_execution.py"
+  ],
+  "limits": [
+    "Prior broad regression: 233 passed, 3 skipped, 1 pre-existing GUI exclusion; predates parity correction.",
+    "Final 48-test review selection covers corrected eigenmodes and affected workflows. Counts overlap.",
+    "Scalar split-step reference-medium model, not vector Maxwell. No long-duration TD qualification."
+  ],
+  "log_sha256": "b64e444437ebb965b3c50d1c057849d029c77e835f165cc8a8752a53753ea846"
+}

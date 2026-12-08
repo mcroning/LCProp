@@ -104,3 +104,29 @@ manuscript were not edited.
 
 Next: review this branch and decide whether to adopt it. No merge, package
 replacement, publication or research run has been performed.
+
+## Focused review before PR publication
+
+Review on 8 December 2026 checked shared dispersion/reference index, phase
+sign/carrier removal, cutoff, eigenmode parity, checkpoint continuation and
+physics isolation. One numerical issue was reproduced and corrected: parity
+projection leaves a null complement in the Fourier eigensolver basis. Its
+zero eigenvalues could compete with physical modes at zero or negative beta,
+returning a near-zero projected field or the wrong even mode.
+
+The solver now shifts only the requested parity subspace above that complement.
+This changes numerical eigenvalue selection, not the physical operator or
+eigenfields. Physical beta and residual diagnostics remove the shift. A seed
+removed by parity/propagating-band projection is rejected explicitly.
+
+Eight analytic cases cover 00, 10, 01 and 11 modes, with and without evanescent
+frequencies on the grid. All match the free-medium propagation constant, unit
+field norm and requested parity. The final selection (new optics tests, optical
+substeps, soliton polishing/existence, TD checkpoints and unified execution)
+passes **48 tests** in 7.09 seconds. No blocking findings remain in this focused
+review. The pre-existing GUI failure remains an unrelated limitation.
+
+[Machine-readable results](lc-angular-spectrum-review-results.json) record the
+review numerical properties. The earlier 233-test regression predates the parity
+correction; the final 48 tests check that correction and affected workflows.
+Counts overlap and must not be added as unique tests.

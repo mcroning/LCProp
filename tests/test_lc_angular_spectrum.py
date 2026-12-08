@@ -174,3 +174,28 @@ def test_single_retained_mode_eigenproblem():
         wavelength_um=.633,eig_tol=1e-11,eig_maxiter=100)
     assert res < 1e-12
     np.testing.assert_allclose(field,field[0,0],atol=1e-14)
+
+
+@pytest.mark.parametrize('mode,indices', [('00',(0,0)), ('10',(1,0)),
+                                         ('01',(0,1)), ('11',(1,1))])
+@pytest.mark.parametrize('aperture', [12.0, 2.0])
+def test_parity_eigenmodes_match_free_medium_dispersion(mode, indices, aperture):
+    """Parity projection must not select a spurious zero/null-space eigenpair."""
+    grid=make_grid(replace(request().grid,x_aperture_um=aperture,
+                           y_aperture_um=aperture),real_dtype=np.float64)
+    x,y=np.meshgrid(grid.x_um,grid.y_um,indexing='ij')
+    guess=np.exp(-8*(x*x+y*y)/aperture**2)
+    if mode[0]=='1':
+        guess=guess*x
+    if mode[1]=='1':
+        guess=guess*y
+    symbol,mask=make_beta_symbol(grid,wavelength_um=.633,n_ref=1.5)
+    field,beta,residual=_transverse_eigenpair(guess[None,:,:],np.zeros((32,32)),
+        symbol,grid=grid,mode=mode,ne=1.7,no=1.5,n_ref=1.5,
+        wavelength_um=.633,eig_tol=1e-10,eig_maxiter=2000)
+    assert np.linalg.norm(field)==pytest.approx(1.0,abs=1e-10)
+    assert beta==pytest.approx(float(symbol[indices]),abs=1e-10)
+    assert residual < 1e-9
+    assert np.linalg.norm(np.fft.fft2(field)[~mask]) < 1e-11
+    np.testing.assert_allclose(field[::-1,:],(-1 if mode[0]=='1' else 1)*field,atol=1e-12)
+    np.testing.assert_allclose(field[:,::-1],(-1 if mode[1]=='1' else 1)*field,atol=1e-12)
