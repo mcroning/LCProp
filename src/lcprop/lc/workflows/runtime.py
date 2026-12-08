@@ -32,10 +32,8 @@ from lcprop.lc.source import (
     director_driving_intensity,
 )
 from lcprop.optics.launch import LaunchResult, OpticalLaunchContext, build_launch
-from lcprop.optics.substeps import (
-    OpticalSubstepPlan,
-    build_optical_substep_kernel,
-)
+from lcprop.optics.substeps import OpticalSubstepPlan
+from lcprop.lc.dispersion import build_optical_substep_kernel, OPTICAL_MODEL_ID
 from lcprop.lc.theta_cn import prepare_cn_operator
 from lcprop.lc.theta_picard import cn_trapezoid_picard_step
 from lcprop.lc.theta_cn_zcoupled import cn_trapezoid_picard_step_zcoupled
@@ -78,7 +76,8 @@ class RuntimeComponents:
     def grid_summary(self) -> dict[str, float | int | str]:
         """Return physical grid provenance plus LC solver spacings."""
 
-        return lc_grid_summary(self.grid, self.normalization)
+        return {**lc_grid_summary(self.grid, self.normalization),
+                "lc_optical_model": OPTICAL_MODEL_ID}
 
 
 def initial_A_field(components: RuntimeComponents):

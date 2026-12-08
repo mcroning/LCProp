@@ -12,7 +12,7 @@ from lcprop.core.backend import asnumpy, synchronize
 from lcprop.lc.optical_response import compute_neff
 from lcprop.lc.propagation import advance_slice
 from lcprop.optics.splitstep import total_intensity
-from lcprop.optics.substeps import build_optical_substep_kernel
+from lcprop.lc.dispersion import build_optical_substep_kernel
 from lcprop.lc.theta_picard import cn_trapezoid_picard_step
 from lcprop.algorithms.thomas import solve_const_offdiag_batched
 from lcprop.lc.diagnostics import residual_theta_static
@@ -218,18 +218,12 @@ def _field_difference(A, B, *, grid, xp) -> tuple[float, float]:
 
 
 def make_beta_symbol(grid, *, wavelength_um: float, n_ref: float, subtract_carrier: bool = True):
-    xp = grid.xp
-    q0 = 2.0 * math.pi * float(n_ref) / float(wavelength_um)
-    arg = 1.0 - (float(wavelength_um) / float(n_ref)) ** 2 * grid.fxy2_um
-    mask = arg > 0.0
-
-    q = xp.zeros_like(grid.fxy2_um, dtype=grid.real_dtype)
-    q[mask] = (q0 * xp.sqrt(arg[mask])).astype(grid.real_dtype, copy=False)
-
-    if subtract_carrier:
-        q = q - xp.asarray(q0, dtype=q.dtype)
-
-    return q, mask
+    from lcprop.lc.dispersion import beta_symbol
+    beta, mask = beta_symbol(grid.fxy2_um, wavelength_um=wavelength_um,
+                             n_ref=n_ref, xp=grid.xp)
+    if not subtract_carrier:
+        beta = grid.xp.where(mask, beta + 2 * math.pi * n_ref / wavelength_um, 0)
+    return beta, mask
 
 
 def optical_potential(theta, *, ne: float, no: float, n_ref: float, wavelength_um: float, xp):
@@ -240,7 +234,9 @@ def optical_potential(theta, *, ne: float, no: float, n_ref: float, wavelength_u
 
 def apply_optical_eigen_operator(A, theta, beta_symbol, *, grid, ne: float, no: float, n_ref: float, wavelength_um: float):
     xp = grid.xp
-    Ahat = xp.fft.fft2(A)
+    _, mask = make_beta_symbol(grid, wavelength_um=wavelength_um, n_ref=n_ref)
+    Ahat = xp.fft.fft2(A) * mask
+    A = xp.fft.ifft2(Ahat)
     HA = xp.fft.ifft2(beta_symbol * Ahat)
     HA = HA + optical_potential(
         theta,
@@ -250,7 +246,7 @@ def apply_optical_eigen_operator(A, theta, beta_symbol, *, grid, ne: float, no: 
         wavelength_um=wavelength_um,
         xp=xp,
     ) * A
-    return HA
+    return xp.fft.ifft2(xp.fft.fft2(HA) * mask)
 
 
 def rayleigh_beta(A, theta, beta_symbol, *, grid, ne: float, no: float, n_ref: float, wavelength_um: float) -> float:
@@ -338,19 +334,7 @@ def run_soliton(
         xp=xp,
     )
 
-    n_ref = float(asnumpy(compute_neff(
-        theta,
-        ne=request.base.material.ne,
-        no=request.base.material.no,
-        xp=xp,
-    )).mean())
-
-    n_ref_beta = float(asnumpy(compute_neff(
-        runtime.bias.theta_2d,
-        ne=request.base.material.ne,
-        no=request.base.material.no,
-        xp=xp,
-    )).mean())
+    n_ref = n_ref_beta = float(runtime.n_ref)
 
     wavelength_um = runtime.wavelength_um
 

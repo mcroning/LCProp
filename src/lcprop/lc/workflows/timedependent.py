@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from lcprop.lc.dispersion import validate_optical_continuation
+
 from dataclasses import replace
 from time import perf_counter
 from typing import Callable
@@ -369,6 +371,7 @@ def _validate_continuation_request(
     request: TimeDependentRunRequest,
     checkpoint: TimeDependentCheckpoint,
 ) -> None:
+    validate_optical_continuation(checkpoint.grid_summary)
     original = checkpoint.request
     scalar_pairs = (
         (request.grid, original.grid, "grid"),

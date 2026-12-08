@@ -100,14 +100,43 @@ Over distance `dz`, the LC phase response is
 exp(i (2 pi / wavelength) dz (n_eff - n_ref)),
 ```
 
-with `n_ref = no`. The shared angular-spectrum split-step propagator applies
-this response with its established Strang ordering. Optical substeps refine a
+with `n_ref = no` in static, TD, longitudinal soliton and transverse
+soliton workflows. LC's carrier-removed scalar angular-spectrum kernel is
+
+```text
+beta(fx,fy) = sqrt((2 pi no / wavelength)^2 - (2 pi)^2 (fx^2 + fy^2))
+             - 2 pi no / wavelength
+H(dz) = exp(i dz beta).
+```
+
+The carrier removal retains the established envelope phase convention.
+Grazing modes are retained; evanescent modes are filtered (also at zero
+and negative distance). Power is conserved only in the retained band in
+the absence of absorbing boundaries. The transverse eigenproblem uses the
+same dispersion and reference index in the propagating Fourier subspace,
+with the local index potential projected into that subspace.
+
+The split-step propagator applies the LC response with its established
+Strang ordering. Optical substeps refine a
 fixed physical propagation increment; they do not change material-z sampling
 or the optical/material refresh cadence.
 
 Current LC propagation uses one diffraction and material-response wavelength.
 All enabled channels must therefore declare exactly the same wavelength.
 Per-channel-wavelength LC propagation is not implemented.
+
+This is exact scalar diffraction in the reference medium, combined with a
+local split phase response. It is not exact vectorial anisotropic Maxwell
+propagation, nor does it include back-reflection. Optical step refinement
+remains necessary for a spatially varying director. No director equation,
+material normalization, finite-difference stencil, or CN/Picard step changes.
+
+The December 2026 migration replaces Fresnel diffraction in static/TD and
+longitudinal solitons; older soliton references used mean effective indices.
+Old and new stationary solutions therefore need not be identical. Results
+record the dispersion, carrier convention and reference index. Checkpoints
+record `lc_optical_model`; an absent or different marker prevents continuation
+under the new model, while saved results and checkpoints remain readable.
 
 ## Coherence and director-driving intensity
 

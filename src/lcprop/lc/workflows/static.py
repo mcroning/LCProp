@@ -33,7 +33,9 @@ from lcprop.optics.launch import (
     reconstructed_physical_powers_mW,
 )
 from lcprop.optics.splitstep import total_intensity
-from lcprop.optics.substeps import build_optical_substep_kernel
+from lcprop.lc.dispersion import (
+    build_optical_substep_kernel, OPTICAL_MODEL_ID, validate_optical_continuation,
+)
 from lcprop.lc.theta_cn import prepare_cn_operator
 from lcprop.lc.theta_cn import static_director_residual_metrics
 from lcprop.lc.theta_picard import cn_trapezoid_picard_step
@@ -59,6 +61,8 @@ def run_static(
 
     started_at = perf_counter()
     request.grid.validate()
+    if _checkpoint is not None:
+        validate_optical_continuation(_checkpoint.grid_summary)
     request.material.validate()
     request.bias.validate()
     request.beams.validate()
@@ -73,7 +77,8 @@ def run_static(
 
     grid = make_grid(request.grid, real_dtype=np.float64 if request.runtime.precision == "float64" else np.float32)
     normalization = make_lc_spatial_normalization(grid)
-    grid_summary = lc_grid_summary(grid, normalization)
+    grid_summary = {**lc_grid_summary(grid, normalization),
+                    "lc_optical_model": OPTICAL_MODEL_ID}
     bias = build_bias(request.bias, grid, request.material)
     launch = build_launch(
         request.beams,
@@ -845,6 +850,7 @@ def validate_static_continuation(
     """Raise when a static checkpoint cannot resume ``request`` exactly."""
 
     validate_static_checkpoint(checkpoint)
+    validate_optical_continuation(checkpoint.grid_summary)
     if static_request_fingerprint(request) != checkpoint.request_fingerprint:
         raise ValueError("cannot continue static checkpoint with incompatible request")
 

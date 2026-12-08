@@ -16,6 +16,7 @@ from lcprop.core.requests import (
 )
 from lcprop.lc.propagation import advance_slice
 from lcprop.optics.splitstep import linear_kernel
+from lcprop.lc.dispersion import angular_spectrum_kernel
 from lcprop.optics.substeps import (
     build_optical_substep_kernel,
     resolve_optical_substeps,
@@ -92,7 +93,7 @@ def _sample_field_and_theta():
     return A, theta, fxy2
 
 
-def test_disabled_nsub_one_reproduces_legacy_propagation_exactly():
+def test_disabled_substeps_preserve_shared_fresnel_and_use_lc_angular_spectrum():
     A, theta, fxy2 = _sample_field_and_theta()
     full_kernel = linear_kernel(
         fxy2,
@@ -147,7 +148,7 @@ def test_disabled_nsub_one_reproduces_legacy_propagation_exactly():
     legacy_workflow_field = advance_slice(
         components.launch.A0.copy(),
         components.bias.theta_2d,
-        kernel=linear_kernel(
+        kernel=angular_spectrum_kernel(
             components.grid.fxy2_um,
             dz=components.grid.dz_um,
             wavelength=components.wavelength_um,
@@ -279,6 +280,8 @@ def test_static_td_and_soliton_resolve_same_plan_and_kernel_spacing():
         soliton.metrics,
     )
     for summary in summaries:
+        assert summary["lc_optical_dispersion"] == "scalar_angular_spectrum"
+        assert summary["lc_optical_n_ref"] == request.material.no
         assert summary["optical_Nsub"] == expected.Nsub
         assert summary["optical_dz_sub_um"] == expected.dz_sub_um
         assert summary["optical_phi_est_rad"] == expected.phi_est_rad
@@ -288,7 +291,7 @@ def test_static_td_and_soliton_resolve_same_plan_and_kernel_spacing():
         )
 
     components = build_runtime_components(request)
-    expected_kernel = linear_kernel(
+    expected_kernel = angular_spectrum_kernel(
         components.grid.fxy2_um,
         dz=expected.dz_sub_um,
         wavelength=components.wavelength_um,

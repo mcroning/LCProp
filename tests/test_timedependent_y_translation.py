@@ -82,7 +82,7 @@ def _unwrapped_midpoint_trajectory(result, grid, *, y0_um: float) -> tuple[np.nd
 
 def _expected_slope(n_ref: float = 1.5) -> float:
     k_medium = 2 * np.pi * n_ref / WAVELENGTH_UM
-    return TILT_Y_RAD_PER_UM / k_medium
+    return TILT_Y_RAD_PER_UM / math.sqrt(k_medium**2 - TILT_Y_RAD_PER_UM**2)
 
 
 def test_frozen_director_td_uses_shared_advance_and_preserves_tilt(monkeypatch):
