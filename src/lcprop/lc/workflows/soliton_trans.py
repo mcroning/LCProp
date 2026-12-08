@@ -1,6 +1,6 @@
 """Dz-independent transverse eigensoliton polishing solver.
 
-This module leaves ``soliton.py`` unchanged. It reuses the verified optical
+This module shares the angular-spectrum optical
 operator, parity, normalization, theta-relaxation, and diagnostics already
 implemented there, and adds only a direct transverse eigenvalue solve.
 """
@@ -41,6 +41,7 @@ from lcprop.lc.workflows.soliton import (
     cn_trapezoid_picard_step,
     intensity_metrics,
     make_beta_symbol,
+    optical_potential,
     rayleigh_beta,
     residual_theta_static,
     solve_const_offdiag_batched,
@@ -80,10 +81,28 @@ def _transverse_eigenpair(
     """Solve H(theta) A = beta A using the verified LCProp optical operator."""
     xp = grid.xp
     shape = tuple(int(v) for v in theta.shape)
-    size = int(np.prod(shape))
+    _, mask = make_beta_symbol(grid, wavelength_um=wavelength_um, n_ref=n_ref)
+    mask = np.asarray(asnumpy(mask), dtype=bool)
+    size = int(mask.sum())
+    # Parity projection leaves a null complement in this Fourier basis.
+    # Shift only the physical parity subspace above zero so ARPACK cannot
+    # select that complement when the wanted propagation constant is <= 0.
+    # This scalar shift is removed from diagnostics; eigenfields are unchanged.
+    potential = optical_potential(theta, ne=ne, no=no, n_ref=n_ref,
+                                  wavelength_um=wavelength_um, xp=xp)
+    eigen_shift = (float(np.max(np.abs(asnumpy(beta_symbol))))
+                   + float(np.max(np.abs(asnumpy(potential)))) + 1.0)
+
+    def decode(vector):
+        spectrum = np.zeros(shape, dtype=np.complex128)
+        spectrum[mask] = vector
+        return np.fft.ifft2(spectrum, norm="ortho")
+
+    def encode(field):
+        return np.fft.fft2(field, norm="ortho")[mask]
 
     def matvec(vector):
-        field_np = np.asarray(vector, dtype=np.complex128).reshape(shape)
+        field_np = decode(vector)
         field_np = _project_field_parity_numpy(field_np, mode)
         field = xp.asarray(field_np, dtype=xp.complex128)[None, :, :]
         h_field = apply_optical_eigen_operator(
@@ -97,7 +116,7 @@ def _transverse_eigenpair(
             wavelength_um=float(wavelength_um),
         )
         h_field = _project_field_parity(h_field, mode)
-        return np.asarray(asnumpy(h_field[0]), dtype=np.complex128).ravel()
+        return encode(np.asarray(asnumpy(h_field[0]), dtype=np.complex128)) + eigen_shift * encode(field_np)
 
     operator = LinearOperator(
         shape=(size, size),
@@ -112,22 +131,29 @@ def _transverse_eigenpair(
                 "The transverse eigensoliton solver currently supports one optical channel"
             )
         v0 = v0[0]
-    v0 = _project_field_parity_numpy(v0, mode).ravel()
+    seed_norm = np.linalg.norm(v0)
+    v0 = encode(_project_field_parity_numpy(v0, mode))
     norm = np.linalg.norm(v0)
-    if norm == 0.0:
-        raise ValueError("Initial field is zero after parity projection")
+    if norm <= 64 * np.finfo(float).eps * seed_norm:
+        raise ValueError("Initial field is zero after parity and propagating-band projection")
     v0 /= norm
 
-    _, eigenvectors = eigsh(
-        operator,
-        k=1,
-        which="LA",
-        v0=v0,
-        tol=float(eig_tol),
-        maxiter=int(eig_maxiter),
-    )
+    if size <= 2:
+        # ARPACK cannot solve k=1 for a complex LinearOperator of size <= 2.
+        matrix = np.column_stack([matvec(v) for v in np.eye(size)])
+        _, eigenvectors = np.linalg.eigh(matrix)
+        eigenvectors = eigenvectors[:, -1:]
+    else:
+        _, eigenvectors = eigsh(
+            operator,
+            k=1,
+            which="LA",
+            v0=v0,
+            tol=float(eig_tol) / eigen_shift,
+            maxiter=int(eig_maxiter),
+        )
 
-    field_np = eigenvectors[:, 0].reshape(shape)
+    field_np = decode(eigenvectors[:, 0])
     field_np = _project_field_parity_numpy(field_np, mode)
     field = xp.asarray(field_np, dtype=xp.complex128)[None, :, :]
 
@@ -146,7 +172,7 @@ def _transverse_eigenpair(
         )
     )
 
-    h_field_np = matvec(field_np.ravel()).reshape(shape)
+    h_field_np = decode(matvec(encode(field_np))) - eigen_shift * field_np
     optical_residual = float(
         np.linalg.norm(h_field_np - beta * field_np)
         / (np.linalg.norm(field_np) + 1e-300)
@@ -225,15 +251,9 @@ def run_soliton(
         xp=xp,
     )
 
-    theta_ref = np.asarray(asnumpy(runtime.bias.theta_2d), dtype=np.float64)
     ne = float(request.base.material.ne)
     no = float(request.base.material.no)
-    n_ref = float(
-        np.mean(
-            (ne * no)
-            / np.sqrt((ne * np.cos(theta_ref)) ** 2 + (no * np.sin(theta_ref)) ** 2)
-        )
-    )
+    n_ref = float(runtime.n_ref)
     wavelength_um = float(runtime.wavelength_um)
     beta_symbol, _ = make_beta_symbol(
         grid,
@@ -556,6 +576,7 @@ def run_soliton(
             "normalized_field_integral_target": float(target_power),
             "mode": _canonical_mode(request.mode),
             "solver": "transverse_eigen",
+            **runtime.optical_substeps.diagnostics(),
             "b": float(runtime.b),
             "bi": float(runtime.bi),
             "n_ref": float(n_ref),
