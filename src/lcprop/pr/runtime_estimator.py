@@ -8,6 +8,7 @@ selected request is covered by those measurements.
 
 from __future__ import annotations
 
+from lcprop.core.context import integral_slices
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
@@ -865,7 +866,7 @@ def _estimate_local_plane(request):
     from lcprop.pr.local_plane_integration import validate_local_plane_request
     validate_local_plane_request(request)
     nx, ny = request.grid.Nx, request.grid.Ny
-    n = round(request.grid.z_length_um/request.grid.dz_um)
+    n = integral_slices(request.grid.z_length_um, request.grid.dz_um)
     itemsize = 4 if request.backend.precision == "float32" else 8
     plane = nx*ny*itemsize
     channels = len(request.beams.channels)
@@ -896,7 +897,7 @@ def _estimate_published_static(request):
     from lcprop.pr.published_static_integration import validate_published_static_request
     validate_published_static_request(request)
     nx, ny = request.grid.Nx, request.grid.Ny
-    n = round(request.grid.z_length_um/request.grid.dz_um)
+    n = integral_slices(request.grid.z_length_um, request.grid.dz_um)
     itemsize = 4 if request.backend.precision == "float32" else 8
     plane = nx*ny*itemsize
     channels = len(request.beams.channels)

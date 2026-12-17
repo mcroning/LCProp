@@ -222,6 +222,7 @@ def make_picard_theta_relax(
             theta,
             intensity,
             intensity,
+            theta_bc=request.bias.theta_bc,
             b=components.b,
             bi=components.bi,
             dt=theta_dt,
@@ -324,12 +325,13 @@ def make_zcoupled_theta_step(
 
     # z coordinate in the theta PDE is optional; gamma_z=0 recovers the
     # uncoupled slice update.
-    inv_dz2 = 1.0 / (float(grid.dz_um) * float(grid.dz_um))
+    inv_dz2 = (grid.spec.x_aperture_um / (2 * grid.dz_um)) ** 2
 
     def theta_step(theta_k, I_mid, theta_prev, theta_next, k):
         return cn_trapezoid_picard_step_zcoupled(
             theta_k,
             I_mid,
+            theta_bc=request.bias.theta_bc,
             dt=theta_dt,
             b=components.b,
             bi=components.bi,

@@ -52,7 +52,8 @@ class RuntimeGrid:
 
 def round_nz(z_length_um: float, dz_um: float) -> int:
     """Return Nz from z length and dz, requiring at least one slice."""
-    return max(1, int(round(float(z_length_um) / float(dz_um))))
+    from .context import integral_slices
+    return integral_slices(z_length_um, dz_um)
 
 
 @dataclass(frozen=True)

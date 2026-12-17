@@ -168,7 +168,9 @@ def test_static_local_self_consistent_marches_theta_and_field_along_z(monkeypatc
             **parts,
             solver=TimeDependentSolverOptions(
                 workflow=_workflow(),
-                Nt=3,
+                # Allow the nonlocal director response to spread before
+                # comparing its shape with the converged static profile.
+                Nt=10,
                 dt=0.01,
                 gamma_z=0.0,
             ),

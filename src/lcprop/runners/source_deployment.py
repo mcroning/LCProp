@@ -258,7 +258,8 @@ class SourceDeploymentManager:
         local_source: str | Path,
         transport: SourceRemoteTransport | None = None,
     ) -> None:
-        if not re.fullmatch(r"[A-Za-z0-9_.@-]+", host):
+        from lcprop.runners.slurm import valid_endpoint
+        if not valid_endpoint(host):
             raise ValueError("host must be an SSH hostname or user@hostname")
         self.host = host
         self.source_root = validate_remote_path(source_root)

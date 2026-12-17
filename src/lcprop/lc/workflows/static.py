@@ -79,6 +79,13 @@ def run_static(
     normalization = make_lc_spatial_normalization(grid)
     grid_summary = {**lc_grid_summary(grid, normalization),
                     "lc_optical_model": OPTICAL_MODEL_ID}
+    relative = request.solver.static_relative_tol
+    if relative is not None and (not np.isfinite(relative) or relative < 0):
+        raise ValueError("static_relative_tol must be finite and nonnegative")
+    if request.solver.workflow.strategy == "local_self_consistent":
+        grid_summary["static_stopping"] = "absolute" if relative is None else "dark_drive_v1"
+        if relative is not None:
+            grid_summary["static_relative_tol"] = relative
     bias = build_bias(request.bias, grid, request.material)
     launch = build_launch(
         request.beams,
@@ -326,6 +333,9 @@ def run_static(
         max_final_residual_max = None
         worst_slice_index = None
 
+    if all_slices_converged is False:
+        missed = sum(not item.converged for item in slice_summaries)
+        warnings = (*warnings, f"NOT CONVERGED: {missed} slices failed the refreshed residual check")
     if optical_substeps.cap_reached:
         warnings = (
             *warnings,
@@ -529,6 +539,22 @@ def _run_local_self_consistent_zmarch(
             value = xp.asnumpy(value)
         return float(value)
 
+    def limits(intensity):
+        relative = request.solver.static_relative_tol
+        if relative is None:
+            return residual_rms_tol, residual_max_tol
+        drive = bi * intensity * xp.sin(2 * bias.theta_2d)
+        # Do not relax the requirement to accommodate single-precision noise.
+        floor = max(1e-11, 32 * np.finfo(float).eps *
+                    (normalization.du**-2 + normalization.dv**-2))
+
+        def bound(scale, ceiling):
+            target = max(floor, relative * scalar(scale))
+            return target if ceiling is None else min(ceiling, target)
+
+        return (bound(xp.sqrt(xp.mean(drive**2)), residual_rms_tol),
+                bound(xp.max(xp.abs(drive)), residual_max_tol))
+
     def update_metrics(theta_new, theta_old) -> tuple[float, float]:
         delta = theta_new - theta_old
         return (
@@ -606,6 +632,7 @@ def _run_local_self_consistent_zmarch(
         final_residual = static_director_residual_metrics(
             theta,
             midpoint_intensity,
+            theta_bc=request.bias.theta_bc,
             b=b,
             bi=bi,
             dx=normalization.du,
@@ -621,6 +648,7 @@ def _run_local_self_consistent_zmarch(
             last_record_index = None
             finite = True
 
+            pass_limits = limits(midpoint_intensity)
             for relax_iteration in range(
                 1,
                 int(request.solver.static_max_relax_iterations) + 1,
@@ -630,6 +658,7 @@ def _run_local_self_consistent_zmarch(
                     theta,
                     midpoint_intensity,
                     midpoint_intensity,
+                    theta_bc=request.bias.theta_bc,
                     b=b,
                     bi=bi,
                     dt=0.01,
@@ -652,6 +681,7 @@ def _run_local_self_consistent_zmarch(
                 residual_before = static_director_residual_metrics(
                     theta,
                     midpoint_intensity,
+                    theta_bc=request.bias.theta_bc,
                     b=b,
                     bi=bi,
                     dx=normalization.du,
@@ -713,8 +743,7 @@ def _run_local_self_consistent_zmarch(
                 if criteria_met(
                     residual_before["residual_rms"],
                     residual_before["residual_max"],
-                    residual_rms_tol,
-                    residual_max_tol,
+                    *pass_limits,
                 ):
                     break
                 if criteria_met(
@@ -735,6 +764,7 @@ def _run_local_self_consistent_zmarch(
             final_residual = static_director_residual_metrics(
                 theta,
                 midpoint_intensity,
+                theta_bc=request.bias.theta_bc,
                 b=b,
                 bi=bi,
                 dx=normalization.du,
@@ -753,8 +783,7 @@ def _run_local_self_consistent_zmarch(
             converged = finite and criteria_met(
                 final_residual["residual_rms"],
                 final_residual["residual_max"],
-                residual_rms_tol,
-                residual_max_tol,
+                *limits(midpoint_intensity),
             )
             if last_record_index is not None:
                 iteration_records[last_record_index] = replace(

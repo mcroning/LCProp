@@ -29,63 +29,17 @@ from .theta_cn import (
 Array = Any
 
 
-def _call_solve_dirichletx_periody(
-    rhs: Array,
-    *,
-    off: Array,
-    diag: Array,
-    theta_bc: Any,
-    tridiag_solver: Any | None,
-    xp: Any,
-) -> Array:
-    """Call solve_dirichletx_periody across minor signature changes."""
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-            tridiag_solver=tridiag_solver,
-            xp=xp,
-        )
-    except TypeError:
-        pass
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-            tridiag_solver=tridiag_solver,
-        )
-    except TypeError:
-        pass
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-        )
-    except TypeError:
-        return solve_dirichletx_periody(rhs, off=off, diag=diag)
-
-
-def _enforce(theta: Array, *, clamp: tuple[float, float] | None, theta_bc: Any, xp: Any) -> Array:
-    """Apply clamp and x-Dirichlet boundary rows."""
+def _enforce(theta: Array, *, clamp: tuple[float, float] | None, xp: Any) -> Array:
+    """Clamp samples. Wall values enter through reflected ghosts."""
     if clamp is not None:
         theta = xp.clip(theta, clamp[0], clamp[1])
-    theta[0, :] = theta_bc
-    theta[-1, :] = theta_bc
     return theta
 
 
 def cn_predictor_step_zcoupled(
     theta_n: Array,
     *,
+    theta_bc: float = 0.0,
     dt: float,
     b: float,
     bi: float,
@@ -116,21 +70,18 @@ def cn_predictor_step_zcoupled(
     tp = theta_prev.astype(dtype, copy=False)
     tn = theta_next.astype(dtype, copy=False)
 
-    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, xp=xp).astype(dtype, copy=False)
+    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, theta_bc=theta_bc, xp=xp).astype(dtype, copy=False)
     alpha = dtype.type(b) + dtype.type(bi) * Ixy
     drive_n = alpha * xp.sin(dtype.type(2.0) * theta_n)
 
     gam = dtype.type(gamma_z) * dtype.type(inv_dz2)
     dt_over_m = dtype.type(float(dt) / float(mobility))
-    theta_bc = theta_n[0, 0].astype(dtype, copy=False)
 
     rhs = theta_n + s * lap_n + dt_over_m * (drive_n + gam * (tp + tn))
-    rhs[0, :] = theta_bc
-    rhs[-1, :] = theta_bc
 
     diag_eff = diag + dtype.type(2.0) * dt_over_m * gam
 
-    out = _call_solve_dirichletx_periody(
+    out = solve_dirichletx_periody(
         rhs,
         off=off,
         diag=diag_eff,
@@ -138,13 +89,14 @@ def cn_predictor_step_zcoupled(
         tridiag_solver=tridiag_solver,
         xp=xp,
     )
-    return _enforce(out, clamp=clamp, theta_bc=theta_bc, xp=xp)
+    return _enforce(out, clamp=clamp, xp=xp)
 
 
 def cn_trapezoid_picard_step_zcoupled(
     theta_n: Array,
     Ixy: Array,
     *,
+    theta_bc: float = 0.0,
     dt: float,
     b: float,
     bi: float,
@@ -172,13 +124,12 @@ def cn_trapezoid_picard_step_zcoupled(
     tp = theta_prev.astype(dtype, copy=False)
     tn = theta_next.astype(dtype, copy=False)
 
-    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, xp=xp).astype(dtype, copy=False)
+    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, theta_bc=theta_bc, xp=xp).astype(dtype, copy=False)
     alpha = dtype.type(b) + dtype.type(bi) * Ixy
     N_n = alpha * xp.sin(dtype.type(2.0) * theta_n)
 
     gam = dtype.type(gamma_z) * dtype.type(inv_dz2)
     dt_over_m = dtype.type(float(dt) / float(mobility))
-    theta_bc = theta_n[0, 0].astype(dtype, copy=False)
 
     rhs_base = (
         theta_n
@@ -186,14 +137,13 @@ def cn_trapezoid_picard_step_zcoupled(
         + dtype.type(0.5) * dt_over_m * N_n
         + dt_over_m * gam * (tp + tn)
     )
-    rhs_base[0, :] = theta_bc
-    rhs_base[-1, :] = theta_bc
 
     diag_eff = diag + dtype.type(2.0) * dt_over_m * gam
 
     theta_g = cn_predictor_step_zcoupled(
         theta_n,
         dt=dt,
+        theta_bc=theta_bc,
         b=b,
         bi=bi,
         Ixy=Ixy,
@@ -215,10 +165,8 @@ def cn_trapezoid_picard_step_zcoupled(
     for _ in range(int(max_iter)):
         N_g = alpha * xp.sin(dtype.type(2.0) * theta_g)
         rhs = rhs_base + dtype.type(0.5) * dt_over_m * N_g
-        rhs[0, :] = theta_bc
-        rhs[-1, :] = theta_bc
 
-        theta_new = _call_solve_dirichletx_periody(
+        theta_new = solve_dirichletx_periody(
             rhs,
             off=off,
             diag=diag_eff,
@@ -226,7 +174,7 @@ def cn_trapezoid_picard_step_zcoupled(
             tridiag_solver=tridiag_solver,
             xp=xp,
         )
-        theta_new = _enforce(theta_new, clamp=clamp, theta_bc=theta_bc, xp=xp)
+        theta_new = _enforce(theta_new, clamp=clamp, xp=xp)
 
         d = theta_new - theta_g
         rms = float(xp.sqrt(xp.mean(d * d)))

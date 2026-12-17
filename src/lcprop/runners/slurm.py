@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -28,6 +29,26 @@ from lcprop.transport.status import (
 
 
 POST_RESULT_CLEANUP_TIMEOUT_SECONDS = 30.0
+
+
+def valid_endpoint(host: str) -> bool:
+    part = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
+    return isinstance(host, str) and bool(re.fullmatch(fr"(?:{part}@)?{part}", host))
+
+
+def _check_endpoint(host):
+    if not valid_endpoint(host):
+        raise ValueError("host must be an SSH hostname or user@hostname")
+
+
+def _save_receipt(path, data):
+    temporary = path.with_suffix(f".{uuid4().hex}.tmp")
+    with temporary.open("x", encoding="utf-8") as stream:
+        json.dump(data, stream, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+
 
 
 class RemoteExecutionError(RuntimeError):
@@ -194,7 +215,7 @@ class SlurmExecutionConfig:
 
     def __post_init__(self) -> None:
         validate_slurm_notifications(self.notification_email, self.notification_events)
-        if not re.fullmatch(r"[A-Za-z0-9_.@-]+", self.host):
+        if not valid_endpoint(self.host):
             raise ValueError("host must be an SSH hostname or user@hostname")
         for value in (self.remote_run_root, self.remote_python):
             validate_remote_path(value)
@@ -246,6 +267,7 @@ class SubprocessRemoteTransport:
 
     @staticmethod
     def _ssh_command(host: str, *arguments: str) -> list[str]:
+        _check_endpoint(host)
         # OpenSSH joins command arguments for the remote POSIX shell; it does
         # not transmit argv boundaries. Serialize once at this boundary.
         if not arguments or not arguments[0] or any("\0" in arg for arg in arguments):
@@ -255,7 +277,8 @@ class SubprocessRemoteTransport:
     @staticmethod
     def _run(arguments: list[str]) -> str:
         completed = subprocess.run(
-            arguments, check=True, text=True, capture_output=True
+            arguments, check=True, text=True, capture_output=True,
+            timeout=60 if arguments[0] == "ssh" else None
         )
         return completed.stdout.strip()
 
@@ -267,9 +290,11 @@ class SubprocessRemoteTransport:
         return run_cleanup_command(self._ssh_command(host, *arguments), timeout=timeout)
 
     def upload(self, host: str, local: Path, remote: str) -> None:
+        _check_endpoint(host)
         self._run(["scp", "-q", "-r", str(local), f"{host}:{remote}"])
 
     def download(self, host: str, remote: str, local: Path) -> None:
+        _check_endpoint(host)
         local.mkdir(parents=True, exist_ok=True)
         self._run(["scp", "-q", "-r", f"{host}:{remote}", str(local)])
 
@@ -284,6 +309,7 @@ class SubprocessRemoteTransport:
     ) -> None:
         """Download one tree while reporting bounded, observational progress."""
 
+        _check_endpoint(host)
         local.mkdir(parents=True, exist_ok=True)
         try:
             total = int(self.ssh(host, "du", "-sb", remote).split()[0])
@@ -701,19 +727,76 @@ class SlurmRunner:
         self._transport.ssh(self.config.host, "mkdir", "-p", remote_run)
         self._transport.upload(self.config.host, local_run / "request", remote_run)
         self._transport.upload(self.config.host, script, f"{remote_run}/launch.sbatch")
-        job_id = self._transport.ssh(
-            self.config.host, "sbatch", "--parsable", f"{remote_run}/launch.sbatch"
-        ).split(";")[0].strip()
-        if not re.fullmatch(r"\d+", job_id):
-            raise RuntimeError(f"invalid sbatch job ID {job_id!r}")
+        receipt_path = local_run / "slurm.json"
+        receipt = dict(run_id=run_id, host=self.config.host, remote_run=remote_run,
+                       profile=profile.name, source=source.remote_source_path,
+                       digest=hashlib.sha256((local_run / "request/request.json").read_bytes()).hexdigest(),
+                       phase="submission_uncertain")
+        _save_receipt(receipt_path, receipt)
+        try:
+            job_id = self._transport.ssh(
+                self.config.host, "sbatch", "--parsable", f"{remote_run}/launch.sbatch"
+            ).split(";")[0].strip()
+            if not re.fullmatch(r"[0-9]+", job_id):
+                raise ValueError(f"invalid sbatch job ID {job_id!r}")
+        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as exc:
+            raise RemoteExecutionError(
+                "submission", f"Check Slurm for {run_id} before retrying. "
+                f"Submission uncertain. Receipt {receipt_path}. {exc}") from exc
+        receipt.update(job_id=job_id, submitted_at=_utc_now(), phase="monitoring")
+        try:
+            _save_receipt(receipt_path, receipt)
+        except OSError as exc:
+            raise RemoteExecutionError("monitoring", f"Submitted job {job_id} for {run_id}. "
+                                       f"Could not save receipt. {exc}") from exc
+        return self._monitor(receipt_path, receipt, status, profile, progress_callback,
+                             cancellation_token, resumed=False)
+
+    def resume_monitoring(self, run_id, job_id, *, progress_callback=None, cancellation_token=None):
+        """Reconnect to a known submission. Never stage, submit or clean up."""
+        from lcprop.transport.io import read_request_package
+
+        if not _RUN_ID.fullmatch(run_id):
+            raise ValueError("Invalid run ID")
+        local_run = self.config.local_artifact_root / run_id
+        path = local_run / "slurm.json"
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        remote_run = f"{self.config.remote_run_root}/{run_id}"
+        if (receipt["run_id"] != run_id or receipt["host"] != self.config.host
+                or receipt["remote_run"] != remote_run or receipt["phase"] != "monitoring"
+                or receipt["job_id"] != str(job_id) or not re.fullmatch("[0-9]+", str(job_id))
+                or (local_run / "output").exists()):
+            raise ValueError("Job or run does not match a pending monitoring receipt")
+        envelope = read_request_package(local_run, registry=self._registry).envelope
+        digest = hashlib.sha256((local_run / "request/request.json").read_bytes()).hexdigest()
+        if (envelope.run_id != run_id or envelope.resource_profile != receipt["profile"]
+                or receipt["digest"] != digest):
+            raise ValueError("Request does not match monitoring receipt")
+        profile = self.config.profile(receipt["profile"])
+        status = RemoteRunStatus(
+            run_id=run_id, execution_target="slurm", state=RemoteRunState.SUBMITTING,
+            state_message="Reconnecting", resource_profile=profile.name,
+            scientific_backend_requested=envelope.scientific_backend_requested,
+            remote_artifact_location=remote_run, local_artifact_location=str(local_run))
+        return self._monitor(path, receipt, status, profile, progress_callback,
+                             cancellation_token, resumed=True)
+
+    def _monitor(self, receipt_path, receipt, status, profile, progress_callback,
+                 cancellation_token, *, resumed):
+        run_id, job_id = receipt["run_id"], receipt["job_id"]
+        remote_run = receipt["remote_run"]
+        local_run = self.config.local_artifact_root / run_id
         status = transition_remote_status(
             status, RemoteRunState.PENDING, remote_job_id=job_id,
-            submitted_at=_utc_now(), state_message="Queued"
+            submitted_at=receipt["submitted_at"], state_message="Queued"
         )
         if progress_callback:
             progress_callback(status)
 
-        cancellation_requested = False
+        cancellation_requested = bool(receipt.get("cancel_requested"))
+        if cancellation_requested:
+            status = transition_remote_status(status, RemoteRunState.CANCEL_REQUESTED)
+        misses = 0
         while True:
             if (
                 not cancellation_requested
@@ -725,11 +808,30 @@ class SlurmRunner:
                     progress_callback(status)
                 self._transport.ssh(self.config.host, "scancel", job_id)
                 cancellation_requested = True
-            raw = self._transport.ssh(
-                self.config.host, "sacct", "-n", "-X", "-j", job_id,
-                "--format=State,ExitCode", "--parsable2"
-            ).splitlines()
-            record = next((line for line in raw if line.strip()), "PENDING|0:0")
+                receipt["cancel_requested"] = True
+                _save_receipt(receipt_path, receipt)
+            try:
+                raw = self._transport.ssh_with_timeout(
+                    self.config.host, "sacct", "-n", "-X", "-j", job_id,
+                    "--format=State,ExitCode", "--parsable2", timeout=30.0
+                ).splitlines()
+                record = next((line for line in raw if line.strip()), "")
+                reason = "empty accounting response"
+                if record and not record.split("|", 1)[0].strip():
+                    record = ""
+            except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+                record, reason = "", str(exc)
+            if not record:
+                misses += 1
+                if misses >= 5:
+                    message = (f"Monitoring interrupted for {run_id}, job {job_id}. "
+                               f"Reconnect with resume_monitoring. {reason}")
+                    if progress_callback:
+                        progress_callback(replace(status, state_message=message))
+                    raise RemoteExecutionError("monitoring", message)
+                self._sleep(min(60, max(1, self.config.poll_interval) * 2**(misses - 1)))
+                continue
+            misses = 0
             fields = record.split("|")
             scheduler = fields[0].strip()
             exit_code = fields[1].strip() if len(fields) > 1 else None
@@ -774,7 +876,7 @@ class SlurmRunner:
                 except (
                     OSError,
                     RuntimeError,
-                    subprocess.CalledProcessError,
+                    subprocess.SubprocessError,
                     TypeError,
                     ValueError,
                 ):
@@ -801,12 +903,16 @@ class SlurmRunner:
             if mapped == RemoteRunState.SCIENTIFICALLY_FINISHED:
                 break
             if mapped == RemoteRunState.CANCELLED:
+                receipt["phase"] = "cancelled"
+                _save_receipt(receipt_path, receipt)
                 raise RemoteRunCancelled(job_id)
             if mapped in {
                 RemoteRunState.FAILED,
                 RemoteRunState.TIMEOUT,
                 RemoteRunState.OUT_OF_MEMORY,
             }:
+                receipt["phase"] = mapped.value
+                _save_receipt(receipt_path, receipt)
                 raise RemoteExecutionError(
                     "scheduler",
                     f"Slurm job {job_id} ended as {scheduler} ({exit_code})",
@@ -945,16 +1051,19 @@ class SlurmRunner:
                 progress_callback=progress_callback,
             )
             raise RemoteExecutionError("product_conversion", str(exc)) from exc
+        nonconverged = getattr(decoded.result, "all_slices_converged", None) is False
         runner_result = RunnerResult(
             kind=operation.workflow_id,
             result=decoded.result,
-            message="Completed remotely",
+            message="Remote solve did not converge" if nonconverged else "Completed remotely",
             run_data=run_data,
             material_id=operation.material_id,
         )
         decoded_backend, device_summary = _verified_result_provenance(decoded)
         device_summary.update(execution_provenance)
-        cleanup_requested = self.config.cleanup_remote_on_success
+        receipt["phase"] = "verified"
+        _save_receipt(receipt_path, receipt)
+        cleanup_requested = self.config.cleanup_remote_on_success and not resumed
         cleanup_succeeded = None
         cleanup_completed_at = None
         cleanup_error = None
@@ -974,7 +1083,7 @@ class SlurmRunner:
                 cleanup_output = self.cleanup_remote_run(
                     run_id,
                     remote_run,
-                    remote_source_path=source.remote_source_path,
+                    remote_source_path=receipt["source"],
                 )
             except Exception as exc:
                 cleanup_succeeded = False
@@ -998,6 +1107,8 @@ class SlurmRunner:
                 state_message = "Completed; remote artifacts cleaned up"
         else:
             state_message = "Completed; remote artifacts retained"
+        if nonconverged:
+            state_message = "NOT CONVERGED. " + state_message
         status = transition_remote_status(
             status, RemoteRunState.COMPLETED, completed_at=_utc_now(),
             scientific_backend_resolved=str(decoded_backend),

@@ -516,6 +516,7 @@ def timedependent_state_from_static_result(
                 f"{mismatch}"
             )
 
+    validate_optical_continuation(static_result.grid_summary)
     source_checkpoint = getattr(static_result, "checkpoint", None)
     accepted_theta = (
         source_checkpoint.theta_stack

@@ -1248,6 +1248,8 @@ def test_cleanup_outcomes_return_verified_result_without_retry(tmp_path, failure
     class CleanupTransport(FakeTransport):
         def ssh_with_timeout(self, host, *arguments, timeout):
             assert timeout == 30.0
+            if arguments[0] == "sacct":
+                return self.ssh(host, *arguments)
             self.commands.append((host, arguments))
             raise failure
     transport = CleanupTransport()
@@ -1297,3 +1299,71 @@ def test_bounded_cleanup_transport_kills_and_reaps_local_child(tmp_path, monkeyp
     with pytest.raises(ChildProcessError):
         os.waitpid(pid, os.WNOHANG)
     assert b'waiting for remote cleanup' in caught.value.stderr
+
+
+@pytest.mark.parametrize("host", ["-bad", "user@-bad", "-user@host", "@host", "a@b@c"])
+def test_reject_ambiguous_endpoint_before_any_transport(tmp_path, host):
+    from lcprop.runners.cluster_profiles import compose_ssh_host
+    transport = slurm_module.SubprocessRemoteTransport()
+    with pytest.raises(ValueError):
+        _config(tmp_path, host=host)
+    with pytest.raises(ValueError):
+        compose_ssh_host("", host)
+    with pytest.raises(ValueError):
+        transport._ssh_command(host, "true")
+    with pytest.raises(ValueError):
+        transport.upload(host, tmp_path, "/runs")
+    with pytest.raises(ValueError):
+        transport.download(host, "/runs", tmp_path)
+    assert compose_ssh_host("me", "host-2") == "me@host-2"
+
+
+def test_accounting_lag_requeue_and_reconnect(tmp_path):
+    class Intermittent(FakeTransport):
+        def ssh_with_timeout(self, host, *args, timeout):
+            assert timeout == 30
+            value = super().ssh_with_timeout(host, *args, timeout=timeout)
+            if value == "offline":
+                raise subprocess.TimeoutExpired("ssh", 30)
+            return value
+
+    transport = Intermittent(polls=["RUNNING", "", "RUNNING", "REQUEUED", "RUNNING"]
+                              + ["offline"]*5 + ["COMPLETED|0:0"])
+    states, sleeps = [], []
+
+    def runner():
+        return SlurmRunner(_config(tmp_path), (LC_STATIC_OPERATION,), transport=transport,
+                           registry=default_transport_registry(), sleep=sleeps.append)
+
+    with pytest.raises(RemoteExecutionError, match="Monitoring interrupted"):
+        runner().run_registered("lc", "static", _request(), progress_callback=states.append)
+    assert states[-1].state == RemoteRunState.RUNNING
+    assert sum(s.state == RemoteRunState.PENDING for s in states) == 2
+    assert sleeps[-4:] == [1, 2, 4, 8]
+    run_id = states[-1].run_id
+    with pytest.raises(ValueError):
+        runner().resume_monitoring(run_id, "99999")
+    result = runner().resume_monitoring(run_id, "12345")
+    assert result.run_data is not None
+    with pytest.raises(ValueError):
+        runner().resume_monitoring(run_id, "12345")
+    assert transport.submissions == 1
+    assert not _cleanup_commands(transport)
+
+
+def test_uncertain_submission_is_never_retried(tmp_path):
+    class LostReply(FakeTransport):
+        def ssh(self, host, *args):
+            reply = super().ssh(host, *args)
+            if args[0] == "sbatch":
+                raise TimeoutError()
+            return reply
+
+    transport = LostReply()
+    runner = SlurmRunner(_config(tmp_path), (LC_STATIC_OPERATION,), transport=transport,
+                         registry=default_transport_registry())
+    with pytest.raises(RemoteExecutionError, match="Submission uncertain"):
+        runner.run_registered("lc", "static", _request())
+    receipt = json.loads(next(tmp_path.glob("*/slurm.json")).read_text())
+    assert receipt["phase"] == "submission_uncertain"
+    assert transport.submissions == 1

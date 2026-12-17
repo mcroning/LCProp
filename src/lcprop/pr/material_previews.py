@@ -3,6 +3,7 @@
 Block means preserve the established preview policy, not pointwise extrema.
 Derivatives are evaluated on the original grid before reduction, never on previews.
 """
+from lcprop.core.context import integral_slices
 import numpy as np
 from lcprop.pr.visualization import _bin_edges, _block_centers, FAST_MPR_TARGET_BYTES
 
@@ -119,7 +120,7 @@ class StaticPreviews:
     def prepare(self, previous, A, state, I, grid, record_, identities, xp):
         from lcprop.optics.splitstep import total_intensity
         from lcprop.pr.unified.products import material_products
-        r=self.request;count=round(r.grid.z_length_um/r.grid.dz_um)
+        r=self.request;count=integral_slices(r.grid.z_length_um, r.grid.dz_um)
         values={'optical_intensity':total_intensity(A,coherence_groups=identities['coherence_groups'],xp=xp)}
         if state is not None:values.update(material_products(state,I,self.names,identities,record_['material_weight_um']))
         previous=previous or {};out=dict(previous)

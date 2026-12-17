@@ -270,6 +270,7 @@ def run_soliton(
                 theta_out,
                 intensity,
                 intensity,
+                theta_bc=request.base.bias.theta_bc,
                 b=runtime.b,
                 bi=runtime.bi,
                 dt=7.5e-4,
@@ -289,8 +290,6 @@ def run_soliton(
                 (1.0 - float(request.theta_mix)) * theta_out
                 + float(request.theta_mix) * theta_new
             )
-            theta_out[0, :] = request.base.bias.theta_bc
-            theta_out[-1, :] = request.base.bias.theta_bc
         return theta_out
 
     history: list[dict] = []
@@ -315,8 +314,6 @@ def run_soliton(
             float(runtime.bias.theta_clamp[0]),
             float(runtime.bias.theta_clamp[1]),
         )
-        theta[0, :] = request.base.bias.theta_bc
-        theta[-1, :] = request.base.bias.theta_bc
 
         A_np, beta, optical_residual = _transverse_eigenpair(
             A,
@@ -466,8 +463,6 @@ def run_soliton(
                 float(runtime.bias.theta_clamp[0]),
                 float(runtime.bias.theta_clamp[1]),
             )
-            theta_new[0, :] = request.base.bias.theta_bc
-            theta_new[-1, :] = request.base.bias.theta_bc
 
             dtheta = theta_new - theta
             final_theta_update_rms = float(
@@ -529,8 +524,6 @@ def run_soliton(
             float(runtime.bias.theta_clamp[0]),
             float(runtime.bias.theta_clamp[1]),
         )
-        theta_probe[0, :] = request.base.bias.theta_bc
-        theta_probe[-1, :] = request.base.bias.theta_bc
         dtheta_probe = theta_probe - theta
         final_theta_update_rms = float(
             asnumpy(xp.sqrt(xp.mean(dtheta_probe * dtheta_probe)))

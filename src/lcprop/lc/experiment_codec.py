@@ -222,7 +222,9 @@ def decode_lc_static_request(value: Any) -> StaticRunRequest:
     payload = _payload(value)
     solver_values = dataclass_values(
         StaticSolverOptions,
-        payload["solver"],
+        # Earlier schema-3 experiments predate the relative stopping rule.
+        {"static_relative_tol": StaticSolverOptions().static_relative_tol,
+         **require_mapping(payload["solver"], name="LC request_payload.solver")},
         name="LC request_payload.solver",
     )
     workflow = StaticWorkflowOptions(

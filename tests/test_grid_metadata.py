@@ -10,12 +10,12 @@ from lcprop.core.grid import grid_metadata, make_grid, round_nz
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_metadata_and_runtime_share_exact_small_grid_conventions(dtype):
     spec = GridSpec(Nx=12, Ny=8, x_aperture_um=37, y_aperture_um=21,
-                    z_length_um=27, dz_um=4)
+                    z_length_um=28, dz_um=4)
     meta = grid_metadata(spec)
     runtime = make_grid(spec, real_dtype=dtype)
     for name in ("spec", "Nx", "Ny", "Nz", "dx_um", "dy_um", "dz_um"):
         assert getattr(meta, name) == getattr(runtime, name)
-    assert meta.Nz == round_nz(27, 4)
+    assert meta.Nz == round_nz(28, 4)
     np.testing.assert_array_equal(runtime.x_um, ((np.arange(12, dtype=dtype)-6)*meta.dx_um+0.5*meta.dx_um).astype(dtype))
     fx = np.fft.fftfreq(12, meta.dx_um).astype(dtype)
     fy = np.fft.fftfreq(8, meta.dy_um).astype(dtype)
