@@ -166,6 +166,33 @@ def _call_tridiag_solver(
     return solver(lower, diag, upper, rhs)
 
 
+def _solve_reflected_batches(planes, *, off, diag, shifts, xp):
+    """Solve real transverse systems in place on private (mode, x, y) data.
+
+    Odd extension through each physical x wall turns the reflected
+    second difference into a periodic stencil on 2*Nx cells. Its symbol
+    uses the discrete cosine, preserving the same finite differences.
+    Wall sources, if any, have already been included in the RHS.
+    """
+    count, nx, ny = planes.shape
+    # Limit transform workspace independently of the number of z modes.
+    batch = max(1, min(64, (32 << 20) // (nx * ny * planes.itemsize)))
+    k = xp.arange(2 * nx, dtype=xp.float64)
+    angle = xp.minimum(k, 2 * nx - k) * (xp.pi / nx)
+    symbol = (2 * off * xp.cos(angle)).astype(planes.dtype)
+    base = symbol[:, None] + diag[None, :ny // 2 + 1]
+    for first in range(0, count, batch):
+        block = planes[first:first + batch]
+        extended = xp.concatenate((block, -block[:, ::-1, :]), axis=1)
+        spectrum = xp.fft.rfft2(extended, axes=(1, 2))
+        del extended
+        spectrum /= base if shifts is None else (
+            base + shifts[first:first + batch, None, None])
+        block[...] = xp.fft.irfft2(
+            spectrum, s=(2 * nx, ny), axes=(1, 2))[:, :nx, :]
+        del spectrum
+
+
 def solve_dirichletx_periody(
     rhs: Array,
     *,
@@ -212,6 +239,11 @@ def solve_dirichletx_periody(
     rhs2[-1] -= 2 * off * bc
     if tridiag_solver is None:
         tridiag_solver = solve_const_offdiag_batched
+    if (getattr(xp, "__name__", None) == "cupy"
+            and tridiag_solver is solve_const_offdiag_batched
+            and rhs2.dtype.kind == "f"):
+        _solve_reflected_batches(rhs2[None], off=off, diag=diag, shifts=None, xp=xp)
+        return rhs2
     if xp is np and tridiag_solver is solve_const_offdiag_batched:
         # Sine eigenvectors at half-cell offsets implement odd reflection.
         from scipy.fft import dst, idst, rfft, irfft

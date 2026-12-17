@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from .theta_cn import (
+    _solve_reflected_batches,
     laplacian_dirichletx_periody,
     solve_dirichletx_periody,
     theta_drive,
@@ -192,10 +193,13 @@ def _solve_stack(rhs, *, half_dt, q, off, diag, xp):
     modes = (xp.fft.rfft(extended, axis=0)[:nz] * phase).real.astype(rhs.dtype)
     del extended
     shifts = (4 * half_dt * q * xp.sin(angle)**2).astype(rhs.dtype)
-    for k in range(nz):
-        modes[k] = solve_dirichletx_periody(
-            modes[k], off=off, diag=diag + shifts[k], theta_bc=0.0, xp=xp,
-        )
+    if getattr(xp, "__name__", None) == "cupy":
+        _solve_reflected_batches(modes, off=off, diag=diag, shifts=shifts, xp=xp)
+    else:
+        for k in range(nz):
+            modes[k] = solve_dirichletx_periody(
+                modes[k], off=off, diag=diag + shifts[k], theta_bc=0.0, xp=xp,
+            )
     # irfft zero-pads the absent Nyquist mode of the even extension.
     return xp.fft.irfft(modes * phase.conj(), n=2*nz, axis=0)[:nz].astype(rhs.dtype)
 
