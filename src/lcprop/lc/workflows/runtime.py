@@ -351,4 +351,19 @@ def make_zcoupled_theta_step(
             xp=xp,
         )
 
+    if gamma_z != 0:
+        from lcprop.lc.theta_cn_zcoupled import cn_stack_step
+
+        def advance_stack(theta, entrance, optics_step):
+            return cn_stack_step(
+                theta, entrance, optics_step, b=components.b, bi=components.bi,
+                theta_bc=request.bias.theta_bc, dx=components.normalization.du,
+                dy=components.normalization.dv, q=gamma_z * inv_dz2,
+                half_dt=theta_dt / (2 * mobility), off=cn.off, diag=cn.diag,
+                clamp=(request.bias.theta_min, request.bias.theta_max),
+                max_iter=max_iter, tol_update=tol_update, xp=xp,
+            )
+
+        theta_step.advance_stack = advance_stack
+
     return theta_step

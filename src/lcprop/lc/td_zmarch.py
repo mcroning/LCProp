@@ -8,7 +8,8 @@ construction, files, GUI state, eigensolitons, or diagnostics products.
 
 Algorithm pattern
 -----------------
-For each physical time step:
+A stepper with advance_stack solves all coupled planes before observation.
+Its optical trials restart from the same entrance. Otherwise, for each step:
 
     theta_ref = theta.copy()
     A = A0.copy()
@@ -139,13 +140,20 @@ def run_td_zmarch(
         if optics_half_step is not None:
             A = optics_half_step(A)
 
+        advance_stack = getattr(theta_step, "advance_stack", None)
+        if advance_stack is not None:
+            theta = advance_stack(theta_ref, A, optics_step)
+            # Observe only a complete accepted state, never Picard trials.
+            theta_ref = theta
+
         for k in range(Nz):
             theta_k = theta_ref[k]
             theta_prev = theta_ref[k - 1] if k > 0 else theta_ref[k]
             theta_next = theta_ref[k + 1] if (k + 1) < Nz else theta_ref[k]
 
             A, I_mid = optics_step(A, theta_k, k)
-            theta[k] = theta_step(theta_k, I_mid, theta_prev, theta_next, k)
+            if advance_stack is None:
+                theta[k] = theta_step(theta_k, I_mid, theta_prev, theta_next, k)
 
             if (
                 observer is not None

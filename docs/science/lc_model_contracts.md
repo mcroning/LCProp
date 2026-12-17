@@ -84,14 +84,22 @@ partial_t theta = laplacian_uv(theta)
 ```
 
 The optional longitudinal term uses the centred neighbor expression
-`gamma_z*(theta_prev - 2 theta + theta_next)/dw^2`. End slices repeat
-their missing neighbor. A dimensionless `gamma_z=1` gives isotropic
-curvature. Neighbors are lagged while the local z diagonal is implicit.
+`gamma_z*(theta_prev - 2 theta + theta_next)/dw^2`. At each end the ghost equals
+the adjacent interior sample (zero flux). A dimensionless `gamma_z=1` gives isotropic
+curvature. For nonzero coupling, the full elastic operator L acts at
+both endpoints. With s = dt/(2 mobility) and F the existing drive, solve
+(I - s L) delta = 2 s L(theta_old) + s (F_old + F_trial).
+The increment has homogeneous wall data. A cell-centred cosine transform
+in z reduces the implicit problem to independent transverse solves.
+Each Picard correction recomputes the light from the same entrance on
+the trial stack. Failure to satisfy the RMS update tolerance aborts
+the interval. Coupled restarts require the stack_cn_neumann_v1 marker.
+This path needs additional stack storage and optical passes.
 Check timestep convergence separately when coupling is nonzero. `gamma_z=0` is the GUI/default contract. `dt` and
 `Nt` are explicit fixed material-time controls. The solver does not infer a
 physical time unit or stop automatically at steady state.
 
-Each accepted material interval uses one complete optical pass from the
+At zero coupling each accepted material interval uses one complete optical pass from the
 entrance field through the frozen prior director stack. Every slice is then
 updated from the corresponding midpoint optical intensity. Cancellation is
 accepted only between complete material intervals, so a checkpoint always
