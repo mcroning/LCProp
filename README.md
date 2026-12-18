@@ -11,7 +11,8 @@ The **LC and PR desktop applications are LCProp's primary user interfaces**.
 Use them to configure beams, material models, grids and solvers, run calculations,
 and inspect results.
 
-- **Install and launch the desktop applications:** [desktop quick start](docs/user/quick_start.md), including the separate LaunchPlane schema-4 companion.
+- **Apple silicon Mac (macOS 14 or later)** — [Mac installer ZIP](docs/user/LCProp-Mac.zip) and [fresh install, reinstall and update instructions](docs/user/quick_start.md#install-on-a-mac). The installer supplies Python and the updated Beam editor for both applications.
+- [Manual desktop installation from source](docs/user/quick_start.md#alternative-installation-from-source) includes the matching LaunchPlane revision.
 - **Use the desktop controls and workflows:** [user guide](docs/user/user_guide.md).
 - **Find supported features and limits:** [implementation status](docs/STATUS.md).
 
