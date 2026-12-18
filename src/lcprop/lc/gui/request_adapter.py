@@ -87,7 +87,11 @@ def validate_lc_gui_request_representable(request) -> None:
             raise ValueError(
                 f"unsupported LC GUI static strategy: {strategy!r}"
             )
+        budget = request.solver.static_max_relax_iterations
+        if type(budget) is not int or not 1 <= budget <= 2**31 - 1:
+            raise ValueError("LC GUI cannot represent the relaxation iteration limit")
         represented_solver = StaticSolverOptions(
+            static_max_relax_iterations=budget,
             workflow=workflow,
             max_iterations=request.solver.max_iterations,
             static_max_coupled_passes=request.solver.max_iterations,
