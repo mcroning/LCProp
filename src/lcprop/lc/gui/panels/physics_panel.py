@@ -2,7 +2,7 @@
 
 from lcprop.gui.layout import bounded_form
 
-from PySide6.QtWidgets import QFormLayout, QLabel, QGridLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QGridLayout, QVBoxLayout, QWidget
 
 from lcprop.lc.specs import BiasSpec, LCMaterial
 from lcprop.gui.panels.helpers import double_spin_box
@@ -33,6 +33,14 @@ class PhysicsPanel(QWidget):
         form.addRow("no", self.no)
         form.addRow("K (pN)", self.K_pN)
         form.addRow("Δε", self.delta_epsilon)
+        self.power_convention = QComboBox()
+        self.power_convention.addItem("Ordinary index (1/nₒ)", "ordinary_index_v1")
+        self.power_convention.addItem("Legacy (reproduction only)", "legacy_v1")
+        self.power_convention.setToolTip(
+            "Changing the torque convention leaves beam powers unchanged. "
+            "To match a legacy drive, multiply each power by the ordinary index."
+        )
+        form.addRow("Optical torque", self.power_convention)
         form.addRow("V bias (V)", self.V_bias)
         form.addRow("x-boundary director angle θ_bc (rad)", self.theta_bc)
 
@@ -89,6 +97,7 @@ class PhysicsPanel(QWidget):
 
     def material(self) -> LCMaterial:
         return LCMaterial(
+            optical_power_convention=self.power_convention.currentData(),
             ne=self.ne.value(),
             no=self.no.value(),
             K=self.K_pN.value() * 1e-12,
@@ -107,6 +116,9 @@ class PhysicsPanel(QWidget):
         material.validate()
         if material.name != LCMaterial().name:
             raise ValueError("LC GUI cannot represent a non-default material name")
+        self.power_convention.setCurrentIndex(
+            self.power_convention.findData(material.optical_power_convention)
+        )
         self.ne.setValue(material.ne)
         self.no.setValue(material.no)
         self.K_pN.setValue(material.K * 1e12)

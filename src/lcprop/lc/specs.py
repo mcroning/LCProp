@@ -14,8 +14,26 @@ class LCMaterial:
     no: float = 1.50
     K: float = 7.0e-12
     delta_epsilon: float = 13.0
+    optical_power_convention: str = "ordinary_index_v1"
+
+    @staticmethod
+    def torque_index(no: float, convention: str) -> float:
+        """Fixed scalar impedance for irradiance to field conversion."""
+        if not math.isfinite(no) or no <= 0:
+            raise ValueError("ordinary index must be finite and positive")
+        if convention == "legacy_v1":
+            return 1.0
+        if convention != "ordinary_index_v1":
+            raise ValueError("unknown LC optical power convention")
+        return no
+
+    @classmethod
+    def from_saved(cls, values):
+        """Untagged historical requests used the original torque coefficient."""
+        return cls(**{"optical_power_convention": "legacy_v1", **values})
 
     def validate(self) -> None:
+        self.torque_index(self.no, self.optical_power_convention)
         if self.ne <= 0.0 or self.no <= 0.0:
             raise ValueError("ne and no must be positive")
         if self.K <= 0.0:

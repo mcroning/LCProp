@@ -192,7 +192,8 @@ def _decode_common(payload: dict[str, Any]) -> dict[str, Any]:
         "material": LCMaterial(
             **dataclass_values(
                 LCMaterial,
-                payload["material"],
+                {"optical_power_convention": "legacy_v1",
+                 **require_mapping(payload["material"], name="LC request_payload.material")},
                 name="LC request_payload.material",
             )
         ),

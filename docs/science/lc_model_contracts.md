@@ -64,10 +64,21 @@ V, and `delta_epsilon` is dimensionless.
 The optical coefficient has units of square micrometres:
 
 ```text
-bi = (ne^2 - no^2) d^2 P / (8 c K),
+bi = (ne^2 - no^2) d^2 P / (8 no c K),
 ```
 
-with SI conversion applied in the implementation. `P` is the total enabled
+with SI conversion applied in the implementation. New LC requests use
+`ordinary_index_v1`. The scalar irradiance relation is
+`P I = no ε0 c |E_peak|² / 2`. This fixed impedance approximation is
+independent of the propagation reference. It neglects polarization and
+walk-off corrections to the power conversion.
+
+Untagged saved LC requests are read as `legacy_v1` (denominator 8 c K).
+Use this setting for reproduction. For equivalent optical drive in a new
+request, select the ordinary index and multiply every original incident
+power by no. Absolute irradiance scales by no, while power fractions and
+normalized fields remain unchanged for identical discretization and inputs.
+Do not switch conventions during a checkpoint continuation. `P` is the total enabled
 incident power. The launched channel fields are normalized so the director
 intensity `I` is in `1/um^2`; consequently `bi I` is dimensionless.
 

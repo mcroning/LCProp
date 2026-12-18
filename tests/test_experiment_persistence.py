@@ -1263,3 +1263,41 @@ def test_missing_required_envelope_field_is_rejected(tmp_path):
 
     with pytest.raises(ExperimentFormatError, match="material_id"):
         load_experiment(path)
+
+
+def test_lc_power_convention_migration():
+    from lcprop.lc.experiment_codec import (
+        encode_lc_static_request, decode_lc_static_request,
+        encode_lc_timedependent_request, decode_lc_timedependent_request,
+    )
+    from lcprop.lc.coupling import resolved_bi
+
+    for req, encode, decode in (
+        (_lc_static_request(), encode_lc_static_request, decode_lc_static_request),
+        (_lc_timedependent_request(), encode_lc_timedependent_request,
+         decode_lc_timedependent_request),
+    ):
+        payload = encode(req)
+        assert decode(payload).material.optical_power_convention == "ordinary_index_v1"
+        del payload["material"]["optical_power_convention"]
+        legacy = decode(payload)
+        assert legacy.material.optical_power_convention == "legacy_v1"
+        assert decode(encode(legacy)).material == legacy.material
+        assert encode(legacy)["beams"] == payload["beams"]
+        assert resolved_bi(req.grid, req.material, req.beams) * req.material.no == pytest.approx(
+            resolved_bi(legacy.grid, legacy.material, legacy.beams)
+        )
+
+
+def test_untagged_lc_checkpoint_material_preserves_legacy_drive():
+    from lcprop.lc.persistence import static, timedependent
+
+    for codec, request in ((static, _lc_static_request()),
+                           (timedependent, _lc_timedependent_request())):
+        saved = codec._request_to_dict(request)
+        del saved["material"]["optical_power_convention"]
+        old = codec._request_from_dict(saved)
+        assert old.material.optical_power_convention == "legacy_v1"
+        assert old.material != request.material
+        if codec is static:
+            assert static.static_request_fingerprint(old) != static.static_request_fingerprint(request)

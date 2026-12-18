@@ -77,6 +77,7 @@ class RuntimeComponents:
         """Return physical grid provenance plus LC solver spacings."""
 
         return {**lc_grid_summary(self.grid, self.normalization),
+                "optical_power_convention": self.request.material.optical_power_convention,
                 "lc_optical_model": OPTICAL_MODEL_ID}
 
 

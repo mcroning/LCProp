@@ -1049,6 +1049,7 @@ class LCPropMainWindow(QWidget):
             f"Grid: {base_req.grid.Nx} × {base_req.grid.Ny}, Nz={integral_slices(base_req.grid.z_length_um, base_req.grid.dz_um)}",
             f"Aperture: x={base_req.grid.x_aperture_um:g} µm, y={base_req.grid.y_aperture_um:g} µm",
             f"z length: {base_req.grid.z_length_um:g} µm, dz={base_req.grid.dz_um:g} µm",
+            f"Optical power convention: {base_req.material.optical_power_convention}",
             f"Material: ne={base_req.material.ne:g}, no={base_req.material.no:g}, K={base_req.material.K:g}, Δε={base_req.material.delta_epsilon:g}",
             f"Bias: V={base_req.bias.V_bias:g} V, theta_bc={base_req.bias.theta_bc:g} rad",
             f"Beams: {len(channels)} enabled, total P={total_power_mW:g} mW",

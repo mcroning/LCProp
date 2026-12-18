@@ -79,7 +79,7 @@ def test_compute_bi_from_power():
     P_W = P_mW * 1e-3
     na2 = ne**2 - no**2
 
-    expected = na2 * d_m**2 * 1e12 * P_W / (8.0 * C0 * K)
+    expected = na2 * d_m**2 * 1e12 * P_W / (8.0 * no * C0 * K)
 
     actual = compute_bi_from_power(
         P_mW,

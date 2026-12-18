@@ -78,6 +78,7 @@ def run_static(
     grid = make_grid(request.grid, real_dtype=np.float64 if request.runtime.precision == "float64" else np.float32)
     normalization = make_lc_spatial_normalization(grid)
     grid_summary = {**lc_grid_summary(grid, normalization),
+                    "optical_power_convention": request.material.optical_power_convention,
                     "lc_optical_model": OPTICAL_MODEL_ID}
     relative = request.solver.static_relative_tol
     if relative is not None and (not np.isfinite(relative) or relative < 0):
