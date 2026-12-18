@@ -192,7 +192,8 @@ def _decode_common(payload: dict[str, Any]) -> dict[str, Any]:
         "material": LCMaterial(
             **dataclass_values(
                 LCMaterial,
-                payload["material"],
+                {"optical_power_convention": "legacy_v1",
+                 **require_mapping(payload["material"], name="LC request_payload.material")},
                 name="LC request_payload.material",
             )
         ),
@@ -222,7 +223,9 @@ def decode_lc_static_request(value: Any) -> StaticRunRequest:
     payload = _payload(value)
     solver_values = dataclass_values(
         StaticSolverOptions,
-        payload["solver"],
+        # Earlier schema-3 experiments predate the relative stopping rule.
+        {"static_relative_tol": StaticSolverOptions().static_relative_tol,
+         **require_mapping(payload["solver"], name="LC request_payload.solver")},
         name="LC request_payload.solver",
     )
     workflow = StaticWorkflowOptions(

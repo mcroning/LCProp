@@ -68,8 +68,6 @@ def build_cosine_bias_2d(bias: BiasSpec, grid: RuntimeGrid) -> Array:
         float(bias.theta_max),
     ).astype(dtype, copy=False)
 
-    theta[0, :] = bc
-    theta[-1, :] = bc
     return theta
 
 

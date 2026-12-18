@@ -27,6 +27,9 @@ class SolverPanel(QWidget):
         )
         self.refine_transverse_checkbox.setChecked(False)
         self.max_iterations = spin_box(1, 1000, 3)
+        self.max_relax_iterations = spin_box(
+            1, 2**31 - 1, StaticSolverOptions().static_max_relax_iterations
+        )
         self.Nt = spin_box(1, 100000, 2)
         self.dt = spin_box(1, 1000000, 750)
 
@@ -34,6 +37,7 @@ class SolverPanel(QWidget):
         form.addRow("Soliton mode", self.soliton_mode_selector)
         form.addRow(self.refine_transverse_checkbox)
         form.addRow("Max coupled passes", self.max_iterations)
+        form.addRow("Max relaxation iterations per pass", self.max_relax_iterations)
         form.addRow("TD Nt", self.Nt)
         form.addRow("TD dt × 1e6", self.dt)
 
@@ -46,6 +50,7 @@ class SolverPanel(QWidget):
         is_td = experiment == "Time-dependent propagation"
         self.workflow.setEnabled(is_static)
         self.max_iterations.setEnabled(is_static)
+        self.max_relax_iterations.setEnabled(is_static)
         self.Nt.setEnabled(is_td)
         self.dt.setEnabled(is_td)
         is_soliton = experiment in {"Soliton", "Soliton existence curve"}
@@ -78,6 +83,7 @@ class SolverPanel(QWidget):
 
         return StaticSolverOptions(
             workflow=workflow,
+            static_max_relax_iterations=self.max_relax_iterations.value(),
             max_iterations=self.max_iterations.value(),
             static_max_coupled_passes=self.max_iterations.value(),
         )
@@ -97,11 +103,13 @@ class SolverPanel(QWidget):
         expected_workflow = self._workflow_for_strategy(strategy)
         expected = StaticSolverOptions(
             workflow=expected_workflow,
+            static_max_relax_iterations=solver.static_max_relax_iterations,
             max_iterations=solver.max_iterations,
             static_max_coupled_passes=solver.max_iterations,
         )
         if solver != expected:
             raise ValueError("LC GUI cannot represent these static solver options")
+        self.max_relax_iterations.setValue(solver.static_max_relax_iterations)
         self.workflow.setCurrentText(strategy)
         self.max_iterations.setValue(solver.max_iterations)
 

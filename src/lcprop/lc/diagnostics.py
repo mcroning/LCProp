@@ -51,6 +51,7 @@ def residual_theta_static(
     return static_director_residual_metrics(
         theta,
         intensity,
+        theta_bc=theta_bc,
         b=b,
         bi=bi,
         dx=dx,

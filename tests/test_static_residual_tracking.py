@@ -99,7 +99,8 @@ def test_static_residual_zero_solution_and_perturbation():
         dy=0.15,
     )
 
-    assert np.all(residual[[0, -1]] == 0.0)
+    assert np.any(residual[[0, -1]] != 0.0)
+    assert np.isclose(metrics["residual_rms"], np.sqrt(np.mean(residual**2)))
     assert metrics["residual_rms"] > zero["residual_rms"]
     assert metrics["residual_max"] > zero["residual_max"]
 
@@ -141,6 +142,7 @@ def test_static_iteration_records_are_ordered_and_summarized():
 def test_static_residual_tolerance_is_explicit_and_can_converge():
     result = run_static(
         _request(
+            static_relative_tol=None,
             static_residual_rms_tol=1.0e9,
             static_residual_max_tol=1.0e9,
         )

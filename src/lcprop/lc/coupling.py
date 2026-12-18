@@ -16,6 +16,7 @@ def compute_bi_from_power(
     K: float = 7e-12,
     ne: float = 1.7,
     no: float = 1.5,
+    optical_power_convention: str = "ordinary_index_v1",
 ) -> float:
     """Return the optical director coefficient ``bi`` in square microns.
 
@@ -23,10 +24,11 @@ def compute_bi_from_power(
     multiply this coefficient by normalized intensity in ``1/um^2``, making
     ``bi * I`` dimensionless.
     """
+    n_tau = LCMaterial.torque_index(float(no), optical_power_convention)
     d_m = float(d_um) * 1e-6
     P_W = float(P_mW) * 1e-3
     na2 = float(ne) ** 2 - float(no) ** 2
-    return float(na2 * d_m**2 * 1e12 * P_W / (8.0 * C0 * float(K)))
+    return float(na2 * d_m**2 * 1e12 * P_W / (8.0 * n_tau * C0 * float(K)))
 
 
 def resolved_bi(grid: GridSpec, material: LCMaterial, beams: BeamStack) -> float:
@@ -41,4 +43,5 @@ def resolved_bi(grid: GridSpec, material: LCMaterial, beams: BeamStack) -> float
         K=material.K,
         ne=material.ne,
         no=material.no,
+        optical_power_convention=material.optical_power_convention,
     )

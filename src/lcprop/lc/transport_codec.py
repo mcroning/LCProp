@@ -142,7 +142,7 @@ def _decode_request_parts(
     try:
         request = StaticRunRequest(
             grid=GridSpec(**metadata["grid"]),
-            material=LCMaterial(**metadata["material"]),
+            material=LCMaterial.from_saved(metadata["material"]),
             bias=BiasSpec(**metadata["bias"]),
             beams=decode_beam_stack(metadata["beams"]),
             solver=StaticSolverOptions(workflow=workflow, **solver_values),

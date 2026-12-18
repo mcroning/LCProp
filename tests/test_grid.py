@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from lcprop.core.context import GridSpec, TimeSpec as LegacyTimeSpec
 from lcprop.core.grid import make_grid, round_nz, from_cell
@@ -12,7 +13,8 @@ from lcprop.lc.normalization import (
 
 def test_round_nz():
     assert round_nz(500.0, 5.0) == 100
-    assert round_nz(1.0, 5.0) == 1
+    with pytest.raises(ValueError, match="integral"):
+        round_nz(1.0, 5.0)
 
 
 def test_make_grid_shapes_and_spacing():
@@ -41,7 +43,7 @@ def test_make_grid_shapes_and_spacing():
     assert "dv" not in grid.summary()
 
 
-def test_lc_spatial_normalization_preserves_trusted_theta_convention():
+def test_lc_spatial_normalization_matches_cell_centres():
     spec = GridSpec(
         Nx=8,
         Ny=10,
@@ -56,8 +58,8 @@ def test_lc_spatial_normalization_preserves_trusted_theta_convention():
 
     np.testing.assert_allclose(normalization.u, grid.x_um / 40.0)
     np.testing.assert_allclose(normalization.v, grid.y_um / 40.0)
-    assert normalization.du == 2.0 / 7.0
-    assert normalization.dv == (2.0 / 7.0) * (grid.dy_um / grid.dx_um)
+    assert normalization.du == 2.0 / 8.0
+    assert normalization.dv == (2.0 / 8.0) * (grid.dy_um / grid.dx_um)
     assert lc_grid_summary(grid)["du"] == normalization.du
     assert lc_grid_summary(grid)["dv"] == normalization.dv
 

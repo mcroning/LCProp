@@ -40,8 +40,8 @@ def test_run_static_fixed_theta_workflow():
     assert np.isclose(result.physical_power_initial_mW, scalar_lineage_flux(result.A_initial, request.grid, request.beams, request.material.no), rtol=1e-12)
     assert np.isclose(result.physical_power_final_mW, scalar_lineage_flux(result.A_final, request.grid, request.beams, request.material.no), rtol=1e-12)
     assert result.grid_summary["Nz"] == 10
-    assert result.grid_summary["du"] == 2.0 / 63.0
-    assert result.grid_summary["dv"] == (2.0 / 63.0) * (1.0 / 0.75)
+    assert result.grid_summary["du"] == 2.0 / 64.0
+    assert result.grid_summary["dv"] == (2.0 / 64.0) * (1.0 / 0.75)
     assert "fixed prepared theta" in result.warnings[0]
 
 

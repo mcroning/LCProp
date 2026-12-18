@@ -30,6 +30,9 @@ from lcprop.lc.workflows.runtime import (
 ProgressCallback = Callable[[RunProgress], None]
 
 
+LONGITUDINAL_METHOD = "stack_cn_neumann_v1"
+
+
 def _initial_theta_stack(request, runtime):
     initial_theta = request.initial_theta
     if initial_theta is None:
@@ -93,6 +96,9 @@ def run_timedependent(
         mobility=1.0,
     )
 
+    grid_summary = runtime.grid_summary()
+    if request.solver.gamma_z != 0:
+        grid_summary["longitudinal_integrator"] = LONGITUDINAL_METHOD
     A0 = initial_A_field(runtime)
     theta0 = _initial_theta_stack(request, runtime)
 
@@ -230,7 +236,7 @@ def run_timedependent(
                     "theta_current": np.asarray(asnumpy(latest_theta)).copy(),
                     "theta_initial": np.asarray(asnumpy(theta0)),
                     "theta_bias": np.asarray(asnumpy(runtime.bias.theta_2d)),
-                    "grid_summary": runtime.grid_summary(),
+                    "grid_summary": grid_summary.copy(),
                     "launch_summary": runtime.launch.summary(),
                     "optical_diagnostics": (
                         runtime.optical_substeps.diagnostics()
@@ -306,7 +312,7 @@ def run_timedependent(
         completed_steps=completed_steps,
         requested_steps=requested_steps_total,
         current_time=current_time,
-        grid_summary=runtime.grid_summary(),
+        grid_summary=grid_summary.copy(),
         theta_dtype=str(td.theta.dtype),
         A0_dtype=str(A0.dtype),
         status=status,
@@ -329,7 +335,7 @@ def run_timedependent(
         theta_bias=runtime.bias.theta_2d,
         power_initial=power_initial,
         power_final=power_final,
-        grid_summary=runtime.grid_summary(),
+        grid_summary=grid_summary.copy(),
         launch_summary=runtime.launch.summary(),
         bias_summary=runtime.bias.summary(),
         Nt=td.steps,
@@ -373,6 +379,9 @@ def _validate_continuation_request(
 ) -> None:
     validate_optical_continuation(checkpoint.grid_summary)
     original = checkpoint.request
+    if (original.solver.gamma_z != 0 and
+            checkpoint.grid_summary.get("longitudinal_integrator") != LONGITUDINAL_METHOD):
+        raise ValueError("Incompatible longitudinal integrator. Resume with the original solver.")
     scalar_pairs = (
         (request.grid, original.grid, "grid"),
         (request.material, original.material, "material"),
@@ -516,6 +525,7 @@ def timedependent_state_from_static_result(
                 f"{mismatch}"
             )
 
+    validate_optical_continuation(static_result.grid_summary)
     source_checkpoint = getattr(static_result, "checkpoint", None)
     accepted_theta = (
         source_checkpoint.theta_stack

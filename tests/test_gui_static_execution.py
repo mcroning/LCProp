@@ -85,7 +85,7 @@ def test_gui_static_worker_stop_continue_and_live_latest_fields():
     )
     assert (
         window.results_panel.workspace.image_pane.field_selector.currentText()
-        == "Intensity at current z"
+        == "Intensity at current z (z=5 µm)"
     )
 
     window.stop_button.click()

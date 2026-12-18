@@ -30,7 +30,15 @@ def _workflow() -> StaticWorkflowOptions:
     )
 
 
-def _request_parts() -> dict:
+# The reference widths were recorded at 1 mW total with legacy torque.
+# At no = 1.5 the same drive requires 1.5 mW under the irradiance convention.
+@pytest.fixture(params=[("legacy_v1", 1.0), ("ordinary_index_v1", 1.5)])
+def reference_launch(request):
+    convention, total_mW = request.param
+    return LCMaterial(no=1.5, optical_power_convention=convention), total_mW
+
+
+def _request_parts(material, total_mW) -> dict:
     return {
         "grid": GridSpec(
             Nx=128,
@@ -40,13 +48,13 @@ def _request_parts() -> dict:
             y_aperture_um=100.0,
             z_length_um=500.0,
         ),
-        "material": LCMaterial(),
+        "material": material,
         "bias": BiasSpec(),
         "beams": BeamStack(
             channels=(
                 BeamChannel(
                     name='off-axis',
-                    power_mW=1.0,
+                    power_mW=total_mW,
                     x0_um=-20.0,
                     y0_um=0.0,
                     coherence_group='A',
@@ -83,8 +91,9 @@ def _rms_y(intensity: np.ndarray, y_um: np.ndarray) -> np.ndarray:
     )
 
 
-def test_static_local_self_consistent_marches_theta_and_field_along_z(monkeypatch):
-    parts = _request_parts()
+def test_static_local_self_consistent_marches_theta_and_field_along_z(monkeypatch, reference_launch):
+    material, total_mW = reference_launch
+    parts = _request_parts(material, total_mW)
     request = StaticRunRequest(
         **parts,
         solver=StaticSolverOptions(
@@ -168,7 +177,9 @@ def test_static_local_self_consistent_marches_theta_and_field_along_z(monkeypatc
             **parts,
             solver=TimeDependentSolverOptions(
                 workflow=_workflow(),
-                Nt=3,
+                # Allow the nonlocal director response to spread before
+                # comparing its shape with the converged static profile.
+                Nt=10,
                 dt=0.01,
                 gamma_z=0.0,
             ),
@@ -183,13 +194,14 @@ def test_static_local_self_consistent_marches_theta_and_field_along_z(monkeypatc
     assert np.mean(np.abs(static_peak_x - td_peak_x)) < 2.0
 
 
-def test_two_incoherent_beams_converge_with_trusted_scale_widths():
-    parts = _request_parts()
+def test_two_incoherent_beams_converge_with_trusted_scale_widths(reference_launch):
+    material, total_mW = reference_launch
+    parts = _request_parts(material, total_mW)
     parts["beams"] = BeamStack(
         channels=(
             BeamChannel(
                 name='lower',
-                power_mW=0.5,
+                power_mW=total_mW / 2,
                 y0_um=-10.0,
                 coherence_group='lower',
                 w1_um=10.0,
@@ -197,7 +209,7 @@ def test_two_incoherent_beams_converge_with_trusted_scale_widths():
             ),
             BeamChannel(
                 name='upper',
-                power_mW=0.5,
+                power_mW=total_mW / 2,
                 y0_um=10.0,
                 coherence_group='upper',
                 w1_um=10.0,

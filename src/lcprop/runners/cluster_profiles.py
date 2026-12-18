@@ -17,7 +17,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised on Python 3.10
     import tomli as tomllib
 
 from lcprop.runners.slurm import (
-    SlurmResourceProfile, validate_remote_path, validate_slurm_notifications,
+    SlurmResourceProfile, valid_endpoint, validate_remote_path, validate_slurm_notifications,
 )
 
 
@@ -65,9 +65,9 @@ def compose_ssh_host(username: str, login_host: str) -> str:
 
     username = username.strip()
     login_host = login_host.strip()
-    if username and not re.fullmatch(r"[A-Za-z0-9_.-]+", username):
+    if username and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", username):
         raise ClusterConfigError("SSH username contains unsupported characters")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+", login_host):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", login_host):
         raise ClusterConfigError("login host must be a hostname without a username")
     return f"{username}@{login_host}" if username else login_host
 
@@ -173,7 +173,7 @@ class ClusterProfile:
             raise ValueError(
                 "cluster name must contain only letters, digits, '.', '_', '-'"
             )
-        if not re.fullmatch(r"[A-Za-z0-9_.@-]+", self.host):
+        if not valid_endpoint(self.host):
             raise ValueError("host must be an SSH hostname or user@hostname")
         for field in ("remote_run_root", "remote_python", "source_root"):
             try:

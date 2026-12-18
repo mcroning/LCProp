@@ -97,9 +97,10 @@ class StaticSolverOptions:
     static_residual_max_tol: Optional[float] = 2.0e-2
     static_delta_theta_rms_tol: Optional[float] = None
     static_delta_theta_max_tol: Optional[float] = None
-    static_max_relax_iterations: int = 200
+    static_max_relax_iterations: int = 600
     static_max_coupled_passes: int = 3
     record_iteration_history: bool = True
+    static_relative_tol: Optional[float] = 1e-4
 
     @property
     def method(self) -> str:

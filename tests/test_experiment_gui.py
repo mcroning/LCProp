@@ -813,6 +813,40 @@ def test_late_lc_widget_precision_failure_rolls_back_workflow_and_checkpoint(
     assert target.last_timedependent_checkpoint is checkpoint
 
 
+@pytest.mark.parametrize("strategy", ["fixed_theta", "local_self_consistent"])
+def test_legacy_lc_static_budget_survives_gui_edit_and_save(app, tmp_path, strategy):
+    source = LCPropMainWindow()
+    source.experiment_panel.set_current_experiment(LC_STATIC_EXPERIMENT)
+    source.solver_panel.workflow.setCurrentText(strategy)
+    assert source.build_request().solver.static_max_relax_iterations == 600
+    path = tmp_path / "legacy.lcprop.json"
+    source.save_experiment_to(path)
+    source.close()
+    document = json.loads(path.read_text(encoding="utf-8"))
+    payload = document["request_payload"]
+    del payload["material"]["optical_power_convention"]
+    del payload["solver"]["static_relative_tol"]
+    payload["solver"]["static_max_relax_iterations"] = 200
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    target = LCPropMainWindow()
+    loaded = target.load_experiment_from(path).request
+    assert loaded.solver.workflow.strategy == strategy
+    assert loaded.material.optical_power_convention == "legacy_v1"
+    assert target.solver_panel.max_relax_iterations.value() == 200
+    assert target.build_request() == loaded
+    target.solver_panel.max_iterations.setValue(4)
+    edited = tmp_path / "edited.lcprop.json"
+    target.save_experiment_to(edited)
+    expected = replace(loaded.solver, max_iterations=4, static_max_coupled_passes=4)
+    assert load_experiment(edited, expected_material_id=LC_MATERIAL_ID).request == replace(
+        loaded, solver=expected
+    )
+    target.solver_panel.max_relax_iterations.setValue(375)
+    assert target.build_request().solver == replace(expected, static_max_relax_iterations=375)
+    target.close()
+
+
 def test_lc_hidden_output_options_are_rejected_before_changes(app, tmp_path):
     source = LCPropMainWindow()
     request = replace(

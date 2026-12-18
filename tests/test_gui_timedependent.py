@@ -161,7 +161,7 @@ def test_gui_stop_returns_cancelled_checkpoint_not_failure():
     )
     assert (
         win.results_panel.workspace.image_pane.field_selector.currentText()
-        == "Intensity at Stop"
+        == "Intensity at Stop (z=10 µm)"
     )
     assert (
         win.results_panel.workspace.longitudinal_pane.field_selector.currentText()

@@ -14,18 +14,12 @@ from lcprop.core.context import GridSpec
 from lcprop.core.grid import RuntimeGrid
 
 
+DIRECTOR_GRID = "cell_centres_reflected_dirichlet_v1"
+
+
 @dataclass(frozen=True)
 class LCSpatialNormalization:
-    """LC director coordinates and trusted discrete solver spacings.
-
-    ``u`` and ``v`` are the sampled coordinates ``2*x/d`` and ``2*y/d``,
-    where ``d`` is the LC cell thickness (the physical x aperture).  ``du``
-    and ``dv`` deliberately preserve LCProp's established theta-solver
-    discretization: ``du = 2/(Nx - 1)`` and
-    ``dv = du*(dy_um/dx_um)``.  Because the shared physical grid is
-    cell-centered, these trusted solver spacings are not inferred by taking
-    differences of the sampled coordinate arrays.
-    """
+    """Director samples coincide with the optical cell centres."""
 
     u: Any
     v: Any
@@ -45,8 +39,8 @@ def make_lc_spatial_normalization(grid: RuntimeGrid) -> LCSpatialNormalization:
         1.0e-300,
         float(grid.spec.x_aperture_um) / 2.0,
     )
-    du = 2.0 / (int(grid.Nx) - 1)
-    dv = du * (float(grid.dy_um) / float(grid.dx_um))
+    du = float(grid.dx_um) / half_thickness_um
+    dv = float(grid.dy_um) / half_thickness_um
     return LCSpatialNormalization(
         u=grid.x_um / half_thickness_um,
         v=grid.y_um / half_thickness_um,
@@ -62,7 +56,15 @@ def lc_grid_summary(
     """Return physical grid provenance augmented by LC solver spacings."""
 
     resolved = normalization or make_lc_spatial_normalization(grid)
-    return {**grid.summary(), **resolved.summary()}
+    return {
+        **grid.summary(), **resolved.summary(),
+        "director_grid": DIRECTOR_GRID,
+        "dw": 2.0 * grid.dz_um / grid.spec.x_aperture_um,
+        "gamma_z_units": "dimensionless",
+        "dark_equilibrium": "discrete_reflected_v1",
+        "requested_length_um": grid.spec.z_length_um,
+        "effective_length_um": grid.Nz * grid.dz_um,
+    }
 
 
 def from_cell(

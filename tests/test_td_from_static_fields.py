@@ -305,7 +305,7 @@ def test_main_window_td_from_static_live_stop_and_reference_fields():
     image = window.results_panel.workspace.image_pane
     longitudinal = window.results_panel.workspace.longitudinal_pane
     assert image.field_selector.currentData() == "final_intensity"
-    assert image.field_selector.currentText() == "Current Output Plane Intensity"
+    assert image.field_selector.currentText() == "Current Output Plane Intensity (z=10 µm)"
     assert not longitudinal.controls_widget.isHidden()
     assert longitudinal.field_selector.currentData() == "final_intensity_stack"
     assert longitudinal.field_selector.currentText() == "Intensity at current t"
@@ -332,7 +332,7 @@ def test_main_window_td_from_static_live_stop_and_reference_fields():
     )
     run_data = image._run_data
     assert image.field_selector.currentData() == "final_intensity"
-    assert image.field_selector.currentText() == "Output Plane Intensity at Stop"
+    assert image.field_selector.currentText() == "Output Plane Intensity at Stop (z=10 µm)"
     np.testing.assert_array_equal(
         run_data.fields["final_intensity"].data, expected
     )

@@ -3,6 +3,7 @@
 Never used by the scientific march. RandomState ordering, SciPy reflect/truncate
 4 separable filtering, and full longitudinal normalization are preserved.
 """
+from lcprop.core.context import integral_slices
 import hashlib
 import json
 import math
@@ -39,7 +40,7 @@ def produce_disk_phases(directory, *, request, original_shape, original_aperture
     if (g.Nx,g.Ny) != (x1-x0,y1-y0) or not np.allclose(
         [g.x_aperture_um/g.Nx,g.y_aperture_um/g.Ny], [ax/nx,ay/ny], rtol=0,atol=1e-15):
         raise ValueError('Crop must preserve original sampling')
-    nz = round(g.z_length_um/g.dz_um)
+    nz = integral_slices(g.z_length_um, g.dz_um)
     if nz < 1 or g.z_length_um != nz*g.dz_um:
         raise ValueError('Nonintegral longitudinal grid')
     seeds = request.solver.volume_noise_seeds

@@ -86,7 +86,7 @@ def _request_from_dict(values: dict[str, Any]) -> TimeDependentRunRequest:
     output_values["run_dir"] = None
     return TimeDependentRunRequest(
         grid=GridSpec(**values["grid"]),
-        material=LCMaterial(**values["material"]),
+        material=LCMaterial.from_saved(values["material"]),
         bias=BiasSpec(**values["bias"]),
         beams=BeamStack(
             channels=tuple(

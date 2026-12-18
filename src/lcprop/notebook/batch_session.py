@@ -336,7 +336,9 @@ class BatchSession:
                     "Stop was requested before result admission. Kept as a separate attempt."
                     if complete and token.is_cancelled() else
                     "All slices completed, but the static solve did not converge."
-                    if complete and status == "not_converged" else output.message
+                    if complete and (status == "not_converged" or
+                                     getattr(result, "all_slices_converged", None) is False)
+                    else output.message
                 )
             else:
                 self.status, self.message = "failed", f"Workflow returned {status}"

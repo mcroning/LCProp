@@ -97,7 +97,7 @@ def _request_from_dict(values: dict[str, Any]) -> StaticRunRequest:
     output_values["run_dir"] = None
     return StaticRunRequest(
         grid=GridSpec(**values["grid"]),
-        material=LCMaterial(**values["material"]),
+        material=LCMaterial.from_saved(values["material"]),
         bias=BiasSpec(**values["bias"]),
         beams=BeamStack(
             channels=tuple(

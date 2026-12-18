@@ -51,6 +51,7 @@ def cn_trapezoid_picard_step(
     intensity_old: Array,
     intensity_picard: Array,
     *,
+    theta_bc: float = 0.0,
     b: float,
     bi: float,
     dt: float,
@@ -97,19 +98,17 @@ def cn_trapezoid_picard_step(
     I_old = intensity_old.astype(dtype, copy=False)
     I_pic = intensity_picard.astype(dtype, copy=False)
 
-    lap = laplacian_dirichletx_periody(theta, dx, dy, xp=xp).astype(dtype, copy=False)
+    lap = laplacian_dirichletx_periody(theta, dx, dy, theta_bc=theta_bc, xp=xp).astype(dtype, copy=False)
 
     half_dt_over_m = np.dtype(dtype).type(0.5 * float(dt) / float(mobility))
     N_old = theta_drive(theta, I_old, b=b, bi=bi, xp=xp).astype(dtype, copy=False)
 
     rhs_base = theta + s * lap + half_dt_over_m * N_old
-    bc = theta[0, 0]
-    rhs_base[0, :] = bc
-    rhs_base[-1, :] = bc
 
     guess = cn_predictor_step(
         theta,
         I_old,
+        theta_bc=theta_bc,
         b=b,
         bi=bi,
         dt=dt,
@@ -130,10 +129,8 @@ def cn_trapezoid_picard_step(
         N_guess = theta_drive(guess, I_pic, b=b, bi=bi, xp=xp).astype(dtype, copy=False)
 
         rhs = rhs_base + half_dt_over_m * N_guess
-        rhs[0, :] = bc
-        rhs[-1, :] = bc
 
-        new = solve_dirichletx_periody(rhs, off=off, diag=diag, theta_bc=float(bc), tridiag_solver=tridiag_solver, xp=xp)
+        new = solve_dirichletx_periody(rhs, off=off, diag=diag, theta_bc=theta_bc, tridiag_solver=tridiag_solver, xp=xp)
 
         if clamp is not None:
             new = xp.clip(new, clamp[0], clamp[1])

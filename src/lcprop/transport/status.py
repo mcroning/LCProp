@@ -56,6 +56,7 @@ _ALLOWED_TRANSITIONS = {
         RemoteRunState.UNKNOWN,
     },
     RemoteRunState.RUNNING: {
+        RemoteRunState.PENDING,
         RemoteRunState.SCIENTIFICALLY_FINISHED,
         RemoteRunState.FAILED,
         RemoteRunState.CANCEL_REQUESTED,
@@ -92,6 +93,7 @@ _ALLOWED_TRANSITIONS = {
         RemoteRunState.OUT_OF_MEMORY,
     },
     RemoteRunState.UNKNOWN: {
+        RemoteRunState.CANCEL_REQUESTED,
         RemoteRunState.PENDING,
         RemoteRunState.RUNNING,
         RemoteRunState.SCIENTIFICALLY_FINISHED,
@@ -173,7 +175,7 @@ def transition_remote_status(
     state: RemoteRunState,
     **changes: Any,
 ) -> RemoteRunStatus:
-    """Return one validated monotonic transition; repeated updates are safe."""
+    """Return one validated transition; repeated updates are safe."""
 
     if not isinstance(status, RemoteRunStatus):
         raise TypeError("status must be a RemoteRunStatus")

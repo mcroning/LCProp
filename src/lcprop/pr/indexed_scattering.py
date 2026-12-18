@@ -3,6 +3,7 @@
 A recipe is not a cross-platform promise of identical floating-point bytes.
 No full-grid raw file, persistent phase file, phase cache or volume is allocated.
 """
+from lcprop.core.context import integral_slices
 from collections import deque
 from fractions import Fraction
 import hashlib
@@ -60,7 +61,7 @@ def indexed_phase_descriptor(request, *, original_shape, original_aperture_um,
         raise ValueError("Invalid original geometry")
     if not math.isfinite(request.solver.volume_noise_epsilon) or request.solver.volume_noise_epsilon <= 0 or not math.isfinite(request.solver.volume_noise_correlation_um) or request.solver.volume_noise_correlation_um <= 0:
         raise ValueError("Positive finite historical scattering required")
-    nz = round(g.z_length_um / g.dz_um)
+    nz = integral_slices(g.z_length_um, g.dz_um)
     seeds = request.solver.volume_noise_seeds
     if seeds is None or request.solver.volume_noise_seed is not None:
         raise ValueError('Complete explicit original seed list required')

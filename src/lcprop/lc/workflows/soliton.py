@@ -201,8 +201,6 @@ def _project_mode_parity(
 
     theta = _project_theta_parity(theta, mode)
     theta = xp.clip(theta, float(theta_clamp[0]), float(theta_clamp[1]))
-    theta[0, :] = float(theta_bc)
-    theta[-1, :] = float(theta_bc)
     return A, theta
 
 
@@ -373,6 +371,7 @@ def run_soliton(
                 out,
                 intensity,
                 intensity,
+                theta_bc=request.base.bias.theta_bc,
                 b=runtime.b,
                 bi=runtime.bi,
                 dt=7.5e-4,
@@ -389,8 +388,6 @@ def run_soliton(
                 xp=xp,
             )
             out = (1.0 - float(request.theta_mix)) * out + float(request.theta_mix) * out_new
-            out[0, :] = request.base.bias.theta_bc
-            out[-1, :] = request.base.bias.theta_bc
         return out
 
     def propagate(A_in, theta_in):

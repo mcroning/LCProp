@@ -187,8 +187,6 @@ def theta_bias_1d_exact(
         )
 
     theta_np = np.clip(theta_np, float(bias.theta_min), float(bias.theta_max))
-    theta_np[0] = theta_bc
-    theta_np[-1] = theta_bc
 
     return xp.asarray(theta_np, dtype=dtype)
 
@@ -216,8 +214,6 @@ def _theta_bias_1d_exact_zero_bc_np(u: np.ndarray, b: float, *, eps_clip: float)
     s = math.sin(theta0) * cd
     s = np.clip(s, -1.0 + eps_clip, 1.0 - eps_clip)
     theta = np.arcsin(s)
-    theta[0] = 0.0
-    theta[-1] = 0.0
     return theta
 
 
@@ -234,7 +230,7 @@ def _theta_bias_1d_exact_dirichlet_np(
     sbc = math.sin(theta_bc)
     sqrt2b = math.sqrt(max(two_b, 0.0))
 
-    if b <= 0.0:
+    if b <= 0.0 or theta_bc == math.pi / 2:
         return np.full_like(u, theta_bc, dtype=np.float64)
 
     def f(m: float) -> float:
@@ -253,21 +249,53 @@ def _theta_bias_1d_exact_dirichlet_np(
     s = np.clip(s, -1.0 + eps_clip, 1.0 - eps_clip)
     theta = np.arcsin(s)
 
-    theta[0] = theta_bc
-    theta[-1] = theta_bc
     return theta
+
+
+def _discrete_dark(grid, bias, material):
+    """Polish the analytic branch against the reflected finite-volume stencil."""
+    from scipy.linalg import solve_banded
+
+    b = resolved_b(material, bias)
+    wall = float(bias.theta_bc)
+    n = int(grid.Nx)
+    h = 2.0 / n
+    if b == 0.0 or wall == np.pi / 2:
+        return grid.xp.full(n, wall, dtype=grid.real_dtype)
+    # The first discrete sine mode bifurcates just below the continuum
+    # threshold. Start Newton on the positive branch even in this gap.
+    critical = 2 * (np.sin(np.pi / (2 * n)) / h)**2
+    if wall == 0 and b <= critical:
+        return grid.xp.zeros(n, dtype=grid.real_dtype)
+    if wall == 0 and b - critical < 0.02:
+        t = np.sqrt(2 * (b - critical) / b) * np.sin(np.pi * (np.arange(n) + 0.5) / n)
+    else:
+        t = _to_numpy(theta_bias_1d_exact(grid, bias, material)).astype(np.float64)
+    # Scale by h^2 so the stopping floor stays near machine roundoff.
+    k = b * h**2
+    jac = np.ones((3, n))
+    for _ in range(40):
+        r = np.diff(np.r_[2 * wall - t[0], t, 2 * wall - t[-1]], n=2) + k * np.sin(2 * t)
+        if np.max(np.abs(r)) <= 32 * np.finfo(float).eps:
+            if wall == 0 and np.min(t) <= 0:
+                raise RuntimeError("Discrete dark solve lost positive branch")
+            return grid.xp.asarray(t, dtype=grid.real_dtype)
+        jac[1] = -2 + 2 * k * np.cos(2 * t)
+        jac[1, [0, -1]] -= 1
+        t -= solve_banded((1, 1), jac, r)
+        if np.any(t < bias.theta_min - 1e-12) or np.any(t > bias.theta_max + 1e-12):
+            raise ValueError("Dark equilibrium outside director bounds")
+    raise RuntimeError("Discrete LC dark equilibrium did not converge")
 
 
 def build_exact_bias_2d(bias: BiasSpec, grid: RuntimeGrid, material) -> Array:
     """Return exact dark-bias theta(x,y), tiled uniformly in y."""
     xp = grid.xp
-    theta_1d = theta_bias_1d_exact(grid, bias, material)
+    theta_1d = _discrete_dark(grid, bias, material)
     theta_2d = xp.repeat(theta_1d[:, None], int(grid.Ny), axis=1).astype(
         grid.real_dtype,
         copy=False,
     )
-    theta_2d[0, :] = float(bias.theta_bc)
-    theta_2d[-1, :] = float(bias.theta_bc)
     return theta_2d
 
 

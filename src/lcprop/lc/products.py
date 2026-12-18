@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from lcprop.core.context import integral_slices
 from dataclasses import asdict, replace
 from typing import Any
 
@@ -271,6 +272,7 @@ def from_static_result(result) -> RunData:
         raise ValueError("static result does not contain a z-dependent intensity volume")
 
     stopped = getattr(result, "status", "completed") == "stopped"
+    output_z = getattr(result, "z_reached_um", None)
     final_intensity_label = (
         "Intensity at current z" if stopped else "Output Plane Intensity"
     )
@@ -279,7 +281,7 @@ def from_static_result(result) -> RunData:
     )
     fields = [
         ("input_intensity", make_field("input_intensity", "Input Plane Intensity", _intensity_from_A(A_initial, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²")),
-        ("final_intensity", make_field("final_intensity", final_intensity_label, _intensity_from_A(result.A_final, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²")),
+        ("final_intensity", make_field("final_intensity", final_intensity_label, _intensity_from_A(result.A_final, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²", coordinates={"selected_z_um": output_z})),
         ("input_delta_theta", make_field("input_delta_theta", "Input Plane Δθ", delta_theta_stack[0], ("x", "y"), "theta_delta", {"x": "um", "y": "um"}, quantity="theta", value_unit="rad")),
         ("output_delta_theta", make_field("output_delta_theta", final_delta_theta_label, delta_theta_stack[-1], ("x", "y"), "theta_delta", {"x": "um", "y": "um"}, quantity="theta", value_unit="rad")),
         ("intensity_stack", make_field("intensity_stack", "Intensity", asnumpy(intensity_stack), ("z", "x", "y"), "intensity", {"z": "um", "x": "um", "y": "um"}, "longitudinal", quantity="normalized_intensity", value_unit="1/µm²")),
@@ -401,6 +403,7 @@ def from_static_live_state(state: dict[str, Any]) -> RunData:
             "final_intensity", "Intensity at current z",
             _intensity_from_A(state["A_current"], coherence_groups=groups),
             ("x", "y"), "intensity", {"x": "um", "y": "um"},
+            coordinates={"selected_z_um": completed * state["grid_summary"]["dz_um"]},
             quantity="normalized_intensity", value_unit="1/µm²",
         )),
         ("input_delta_theta", make_field(
@@ -512,6 +515,7 @@ def from_timedependent_result(
     # selected plane. The full volumes remain available for every z slice.
     selected_z_index = theta_stack.shape[0] // 2
     stopped = getattr(result, "status", "completed") == "cancelled"
+    output_z = result.grid_summary.get("effective_length_um")
     final_intensity_label = "Intensity at Stop" if stopped else "Final Intensity"
     final_delta_theta_label = "Δθ at Stop" if stopped else "Final Δθ"
 
@@ -556,6 +560,7 @@ def from_timedependent_result(
                 np.asarray(reference["output_plane_intensity"]),
                 ("x", "y"), "intensity", {"x": "um", "y": "um"},
                 quantity="normalized_intensity", value_unit="1/µm²",
+                coordinates={"selected_z_um": output_z},
             )),
             ("final_intensity", make_field(
                 "final_intensity", final_intensity_label,
@@ -566,6 +571,7 @@ def from_timedependent_result(
                 ),
                 ("x", "y"), "intensity", {"x": "um", "y": "um"},
                 quantity="normalized_intensity", value_unit="1/µm²",
+                coordinates={"selected_z_um": output_z},
             )),
             ("initial_static_output_delta_theta", make_field(
                 "initial_static_output_delta_theta",
@@ -612,7 +618,7 @@ def from_timedependent_result(
     else:
         fields = [
         ("initial_intensity", make_field("initial_intensity", "Initial Intensity", _intensity_from_A(A_initial, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²")),
-        ("final_intensity", make_field("final_intensity", final_intensity_label, _intensity_from_A(result.A_final, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²")),
+        ("final_intensity", make_field("final_intensity", final_intensity_label, _intensity_from_A(result.A_final, coherent=coherent, coherence_groups=coherence_groups), ("x", "y"), "intensity", {"x": "um", "y": "um"}, quantity="normalized_intensity", value_unit="1/µm²", coordinates={"selected_z_um": output_z})),
         ("initial_delta_theta", make_field("initial_delta_theta", "Initial Δθ", initial_delta_theta_stack[selected_z_index], ("x", "y"), "theta_delta", {"x": "um", "y": "um"}, quantity="theta", value_unit="rad", source_volume_key="initial_delta_theta_stack")),
         ("final_delta_theta", make_field("final_delta_theta", final_delta_theta_label, delta_theta_stack[selected_z_index], ("x", "y"), "theta_delta", {"x": "um", "y": "um"}, quantity="theta", value_unit="rad", source_volume_key="final_delta_theta_stack")),
         ("initial_intensity_stack", make_field("initial_intensity_stack", "Initial Intensity", asnumpy(initial_intensity_stack), ("z", "x", "y"), "intensity", {"z": "um", "x": "um", "y": "um"}, "longitudinal", quantity="normalized_intensity", value_unit="1/µm²")),
@@ -721,12 +727,14 @@ def from_timedependent_live_state(
                 np.asarray(reference["output_plane_intensity"]),
                 ("x", "y"), "intensity", {"x": "um", "y": "um"},
                 quantity="normalized_intensity", value_unit="1/µm²",
+                coordinates={"selected_z_um": state["grid_summary"].get("effective_length_um")},
             )),
             ("final_intensity", make_field(
                 "final_intensity", "Current Output Plane Intensity",
                 np.asarray(state["output_plane_intensity"]),
                 ("x", "y"), "intensity", {"x": "um", "y": "um"},
                 quantity="normalized_intensity", value_unit="1/µm²",
+                coordinates={"selected_z_um": state["grid_summary"].get("effective_length_um")},
             )),
             ("initial_static_output_delta_theta", make_field(
                 "initial_static_output_delta_theta",
@@ -788,6 +796,7 @@ def from_timedependent_live_state(
             "final_intensity", "Intensity at current t",
             _intensity_from_A(state["A_current"], coherence_groups=groups),
             ("x", "y"), "intensity", {"x": "um", "y": "um"},
+            coordinates={"selected_z_um": state["grid_summary"].get("effective_length_um")},
             quantity="normalized_intensity", value_unit="1/µm²",
         )),
         ("initial_delta_theta", make_field(
@@ -848,7 +857,7 @@ def _soliton_profile_products(result):
             grid_summary = {
                 "Nx": int(grid.Nx),
                 "Ny": int(grid.Ny),
-                "Nz": max(1, int(round(grid.z_length_um / grid.dz_um))),
+                "Nz": integral_slices(grid.z_length_um, grid.dz_um),
                 "dx_um": float(grid.x_aperture_um) / int(grid.Nx),
                 "dy_um": float(grid.y_aperture_um) / int(grid.Ny),
                 "dz_um": float(grid.dz_um),

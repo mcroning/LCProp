@@ -69,3 +69,6 @@ def validate_optical_continuation(grid_summary):
     if grid_summary.get("lc_optical_model") != OPTICAL_MODEL_ID:
         raise ValueError("LC checkpoint uses a different or unrecorded optical model; "
                          "start a new run rather than mixing Fresnel and angular-spectrum steps")
+    from .normalization import DIRECTOR_GRID
+    if grid_summary.get("director_grid") != DIRECTOR_GRID:
+        raise ValueError("Incompatible director grid in LC checkpoint. Use the original solver to resume.")

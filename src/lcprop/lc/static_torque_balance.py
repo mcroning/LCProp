@@ -97,7 +97,10 @@ def build_static_torque_balance_data(
         raise ValueError("grid_summary Nz does not match theta_final")
 
     ix = int(x_index)
-    if ix <= 0 or ix >= nx - 1:
+    cell_grid = "director_grid" in grid_summary
+    if not 0 <= ix < nx:
+        raise ValueError("x_index outside grid")
+    if not cell_grid and (ix <= 0 or ix >= nx - 1):
         raise ValueError(
             f"x_index must select an interior director row in [1, {nx - 2}]"
         )
@@ -122,7 +125,8 @@ def build_static_torque_balance_data(
     for iz in range(nz):
         theta_slice = theta[iz].astype(np.float64, copy=False)
         intensity_slice = intensity[iz].astype(np.float64, copy=False)
-        elastic = laplacian_dirichletx_periody(theta_slice, du, dv)
+        wall = float(result.bias_summary.get("theta_bc", 0.0))
+        elastic = laplacian_dirichletx_periody(theta_slice, du, dv, theta_bc=wall)
         drive = theta_drive(theta_slice, intensity_slice, b=b, bi=bi)
         residual = static_director_residual(
             theta_slice,
@@ -131,6 +135,7 @@ def build_static_torque_balance_data(
             bi=bi,
             dx=du,
             dy=dv,
+            theta_bc=wall,
         )
         elastic_cut[iz] = elastic[ix, :]
         drive_cut[iz] = drive[ix, :]

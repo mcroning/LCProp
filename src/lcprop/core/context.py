@@ -11,6 +11,25 @@ from numbers import Integral, Real
 from importlib import import_module
 
 
+def integral_slices(length: float, step: float) -> int:
+    """Require the requested step to cover the domain to binary64 precision."""
+    length, step = float(length), float(step)
+    if not (math.isfinite(length) and math.isfinite(step) and length > 0 and step > 0):
+        raise ValueError("z_length_um and dz_um must be finite and positive")
+    ratio = length / step
+    if not math.isfinite(ratio) or ratio > 2**53:
+        raise ValueError("Unrepresentable longitudinal slice count")
+    n = max(1, round(ratio))
+    reached = n * step
+    if (not math.isfinite(reached) or
+            abs(reached - length) > 2 * max(math.ulp(length), math.ulp(reached))):
+        raise ValueError(
+            f"z_length_um must contain an integral number of dz_um steps. "
+            f"For {n} slices use dz_um={length / n:.17g}."
+        )
+    return n
+
+
 @dataclass(frozen=True)
 class GridSpec:
     """Human-facing transverse/z discretization choices."""
@@ -36,6 +55,7 @@ class GridSpec:
                 or value <= 0.0
             ):
                 raise ValueError(f"{name} must be finite and positive")
+        integral_slices(self.z_length_um, self.dz_um)
 
 
 _LC_COMPATIBILITY_EXPORTS = {"BiasSpec", "LCContext", "LCMaterial"}

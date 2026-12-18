@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from lcprop.core.context import integral_slices
 from lcprop.pr.unified.integration import UnifiedFreshRequest, UNIFIED_OPERATION, WORKFLOW_ID as UNIFIED_WORKFLOW, core_request, ANALYSIS_PRODUCTS as UNIFIED_ANALYSIS_PRODUCTS
 from lcprop.pr.published_static import PublishedStaticRequest, PR_PUBLISHED_STATIC_WORKFLOW, PR_PUBLISHED_STATIC_ARITHMETIC
 from lcprop.pr.published_static_integration import PUBLISHED_STATIC_OPERATION, PUBLISHED_STATIC_ANALYSIS_PRODUCTS
@@ -1208,7 +1209,7 @@ class PRMainWindow(QWidget):
                 f"Runner: {runner.name}",
                 (
                     f"Grid: {request.grid.Nx} × {request.grid.Ny}, "
-                    f"Nz={round(request.grid.z_length_um / request.grid.dz_um)}"
+                    f"Nz={integral_slices(request.grid.z_length_um, request.grid.dz_um)}"
                 ),
                 (
                     "Periodic aperture: "
@@ -1294,7 +1295,7 @@ class PRMainWindow(QWidget):
             f"Runner: {runner.name}",
             (
                 f"Grid: {request.grid.Nx} × {request.grid.Ny}, "
-                f"Nz={round(request.grid.z_length_um / request.grid.dz_um)}"
+                f"Nz={integral_slices(request.grid.z_length_um, request.grid.dz_um)}"
             ),
             (
                 "Periodic aperture: "

@@ -5,6 +5,7 @@ requests, register dispatch, encode results, or offer continuation. All arrays
 returned are runtime backend arrays, never implicit host presentation payloads.
 M5's private product collector observes isolated snapshots without new arithmetic.
 """
+from lcprop.core.context import integral_slices
 from lcprop.pr.specs import material_metadata
 
 from contextlib import nullcontext
@@ -148,9 +149,7 @@ def _validate(r, selection):
         if len(set(components)) != len(components) or any(c not in r.spatial.active_axes for c in components):
             raise ValueError("invalid requested active field components")
     length, h = float(r.grid.z_length_um), float(r.grid.dz_um)
-    count = round(length/h)
-    if count < 1 or abs(count*h-length) > 2*max(math.ulp(length), math.ulp(count*h)):
-        raise ValueError("domain must contain an integral number of requested cells")
+    count = integral_slices(length, h)
     if r.scattering is not None:
         r.scattering.validate()
         if r.scattering.algorithm_version != PR_CANONICAL_SCATTERING_V2:

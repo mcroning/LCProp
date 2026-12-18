@@ -467,11 +467,12 @@ def test_lc_static_active_relaxation_control_and_legacy_roundtrip(tmp_path, monk
         assert session.draft == legacy
         assert "max_iterations" not in app.solver_inputs
         assert app.solver_inputs["static_max_relax_iterations"].value == original.solver.static_max_relax_iterations
-        app.solver_inputs["static_max_relax_iterations"].value = 201
+        increased = original.solver.static_max_relax_iterations + 1
+        app.solver_inputs["static_max_relax_iterations"].value = increased
         app.solver_inputs["static_max_coupled_passes"].value = 4
         payload, _, charge = session.preflight("lc", session.draft)
         decoded = batch_requests.ROUTES["lc"][1].decode_request(payload)
-        assert decoded.solver.static_max_relax_iterations == 201
+        assert decoded.solver.static_max_relax_iterations == increased
         assert decoded.solver.resolved_static_max_coupled_passes == 4
         assert decoded.solver.max_iterations == 17
         assert charge.working > estimate("lc", original).working

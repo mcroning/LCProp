@@ -1,91 +1,33 @@
-"""Crank-Nicolson theta updates with z-neighbor coupling.
+"""Time-centred LC director updates.
 
-This module adds the one genuinely new numerical kernel needed by the strict
-static z-stack workflow.  It is the clean equivalent of the legacy
-``advance_theta_timestep_cn_*_zcoupled`` routines.
-
-Equation form
--------------
-For one z slice, the extra coupling contributes
-
-    gamma_z * inv_dz2 * (theta_prev - 2 theta + theta_next)
-
-which changes the implicit x/y CN solve by adding
-
-    2 * dt/mobility * gamma_z * inv_dz2
-
-to the effective diagonal, while the neighboring slices enter the RHS.
+The full longitudinal march solves for increments on all planes together.
+Plane calls alone treat the two supplied neighbours as fixed boundary data.
 """
-
 from __future__ import annotations
 
 from typing import Any
 
 from .theta_cn import (
+    _solve_reflected_batches,
     laplacian_dirichletx_periody,
     solve_dirichletx_periody,
+    theta_drive,
 )
 
 Array = Any
 
 
-def _call_solve_dirichletx_periody(
-    rhs: Array,
-    *,
-    off: Array,
-    diag: Array,
-    theta_bc: Any,
-    tridiag_solver: Any | None,
-    xp: Any,
-) -> Array:
-    """Call solve_dirichletx_periody across minor signature changes."""
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-            tridiag_solver=tridiag_solver,
-            xp=xp,
-        )
-    except TypeError:
-        pass
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-            tridiag_solver=tridiag_solver,
-        )
-    except TypeError:
-        pass
-
-    try:
-        return solve_dirichletx_periody(
-            rhs,
-            off=off,
-            diag=diag,
-            theta_bc=theta_bc,
-        )
-    except TypeError:
-        return solve_dirichletx_periody(rhs, off=off, diag=diag)
-
-
-def _enforce(theta: Array, *, clamp: tuple[float, float] | None, theta_bc: Any, xp: Any) -> Array:
-    """Apply clamp and x-Dirichlet boundary rows."""
+def _enforce(theta: Array, *, clamp: tuple[float, float] | None, xp: Any) -> Array:
+    """Clamp samples. Wall values enter through reflected ghosts."""
     if clamp is not None:
         theta = xp.clip(theta, clamp[0], clamp[1])
-    theta[0, :] = theta_bc
-    theta[-1, :] = theta_bc
     return theta
 
 
 def cn_predictor_step_zcoupled(
     theta_n: Array,
     *,
+    theta_bc: float = 0.0,
     dt: float,
     b: float,
     bi: float,
@@ -116,21 +58,18 @@ def cn_predictor_step_zcoupled(
     tp = theta_prev.astype(dtype, copy=False)
     tn = theta_next.astype(dtype, copy=False)
 
-    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, xp=xp).astype(dtype, copy=False)
+    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, theta_bc=theta_bc, xp=xp).astype(dtype, copy=False)
     alpha = dtype.type(b) + dtype.type(bi) * Ixy
     drive_n = alpha * xp.sin(dtype.type(2.0) * theta_n)
 
     gam = dtype.type(gamma_z) * dtype.type(inv_dz2)
     dt_over_m = dtype.type(float(dt) / float(mobility))
-    theta_bc = theta_n[0, 0].astype(dtype, copy=False)
 
-    rhs = theta_n + s * lap_n + dt_over_m * (drive_n + gam * (tp + tn))
-    rhs[0, :] = theta_bc
-    rhs[-1, :] = theta_bc
+    rhs = theta_n + s * lap_n + dt_over_m * (drive_n + gam * (tp + tn - theta_n))
 
-    diag_eff = diag + dtype.type(2.0) * dt_over_m * gam
+    diag_eff = diag + dt_over_m * gam
 
-    out = _call_solve_dirichletx_periody(
+    out = solve_dirichletx_periody(
         rhs,
         off=off,
         diag=diag_eff,
@@ -138,13 +77,14 @@ def cn_predictor_step_zcoupled(
         tridiag_solver=tridiag_solver,
         xp=xp,
     )
-    return _enforce(out, clamp=clamp, theta_bc=theta_bc, xp=xp)
+    return _enforce(out, clamp=clamp, xp=xp)
 
 
 def cn_trapezoid_picard_step_zcoupled(
     theta_n: Array,
     Ixy: Array,
     *,
+    theta_bc: float = 0.0,
     dt: float,
     b: float,
     bi: float,
@@ -164,7 +104,7 @@ def cn_trapezoid_picard_step_zcoupled(
     tridiag_solver: Any | None = None,
     xp: Any,
 ) -> Array:
-    """Trapezoid/Picard CN step with z-neighbor coupling."""
+    """Single-plane CN diagnostic with fixed neighbours. Use the stack for evolution."""
 
     dtype = theta_n.dtype
     theta_n = theta_n.astype(dtype, copy=False)
@@ -172,28 +112,26 @@ def cn_trapezoid_picard_step_zcoupled(
     tp = theta_prev.astype(dtype, copy=False)
     tn = theta_next.astype(dtype, copy=False)
 
-    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, xp=xp).astype(dtype, copy=False)
+    lap_n = laplacian_dirichletx_periody(theta_n, dx, dy, theta_bc=theta_bc, xp=xp).astype(dtype, copy=False)
     alpha = dtype.type(b) + dtype.type(bi) * Ixy
     N_n = alpha * xp.sin(dtype.type(2.0) * theta_n)
 
     gam = dtype.type(gamma_z) * dtype.type(inv_dz2)
     dt_over_m = dtype.type(float(dt) / float(mobility))
-    theta_bc = theta_n[0, 0].astype(dtype, copy=False)
 
     rhs_base = (
         theta_n
         + s * lap_n
         + dtype.type(0.5) * dt_over_m * N_n
-        + dt_over_m * gam * (tp + tn)
+        + dt_over_m * gam * (tp + tn - theta_n)
     )
-    rhs_base[0, :] = theta_bc
-    rhs_base[-1, :] = theta_bc
 
-    diag_eff = diag + dtype.type(2.0) * dt_over_m * gam
+    diag_eff = diag + dt_over_m * gam
 
     theta_g = cn_predictor_step_zcoupled(
         theta_n,
         dt=dt,
+        theta_bc=theta_bc,
         b=b,
         bi=bi,
         Ixy=Ixy,
@@ -215,10 +153,8 @@ def cn_trapezoid_picard_step_zcoupled(
     for _ in range(int(max_iter)):
         N_g = alpha * xp.sin(dtype.type(2.0) * theta_g)
         rhs = rhs_base + dtype.type(0.5) * dt_over_m * N_g
-        rhs[0, :] = theta_bc
-        rhs[-1, :] = theta_bc
 
-        theta_new = _call_solve_dirichletx_periody(
+        theta_new = solve_dirichletx_periody(
             rhs,
             off=off,
             diag=diag_eff,
@@ -226,7 +162,7 @@ def cn_trapezoid_picard_step_zcoupled(
             tridiag_solver=tridiag_solver,
             xp=xp,
         )
-        theta_new = _enforce(theta_new, clamp=clamp, theta_bc=theta_bc, xp=xp)
+        theta_new = _enforce(theta_new, clamp=clamp, xp=xp)
 
         d = theta_new - theta_g
         rms = float(xp.sqrt(xp.mean(d * d)))
@@ -242,3 +178,81 @@ __all__ = [
     "cn_predictor_step_zcoupled",
     "cn_trapezoid_picard_step_zcoupled",
 ]
+
+
+def _solve_stack(rhs, *, half_dt, q, off, diag, xp):
+    """Invert I - half_dt L on increments with homogeneous wall data.
+
+    Even extension at z faces gives the cell-centred cosine basis.
+    Rotate out the half-cell phase so each transverse solve stays real.
+    """
+    nz = rhs.shape[0]
+    angle = xp.arange(nz, dtype=xp.float64) * (xp.pi / (2 * nz))
+    phase = xp.exp(-1j * angle)[:, None, None]
+    extended = xp.concatenate((rhs, rhs[::-1]), axis=0)
+    modes = (xp.fft.rfft(extended, axis=0)[:nz] * phase).real.astype(rhs.dtype)
+    del extended
+    shifts = (4 * half_dt * q * xp.sin(angle)**2).astype(rhs.dtype)
+    if getattr(xp, "__name__", None) == "cupy":
+        _solve_reflected_batches(modes, off=off, diag=diag, shifts=shifts, xp=xp)
+    else:
+        for k in range(nz):
+            modes[k] = solve_dirichletx_periody(
+                modes[k], off=off, diag=diag + shifts[k], theta_bc=0.0, xp=xp,
+            )
+    # irfft zero-pads the absent Nyquist mode of the even extension.
+    return xp.fft.irfft(modes * phase.conj(), n=2*nz, axis=0)[:nz].astype(rhs.dtype)
+
+
+def cn_stack_step(theta, entrance, optics_step, *, b, bi, theta_bc, dx, dy,
+                  q, half_dt, off, diag, clamp, max_iter, tol_update, xp):
+    """Solve the trapezoidal equation for the increment of the whole stack.
+
+    q is gamma_z/dw². The wall source occurs only in L(theta_old).
+    The increment has homogeneous Dirichlet x and no-flux z conditions.
+    """
+    import math
+
+    if not math.isfinite(q) or q < 0 or not math.isfinite(half_dt) or half_dt <= 0:
+        raise ValueError("Invalid longitudinal coupling or timestep")
+    if max_iter < 1 or not math.isfinite(tol_update) or tol_update < 0:
+        raise ValueError("Invalid stack Picard controls")
+
+    def drive(state):
+        field = entrance.copy()
+        torque = xp.empty_like(theta)
+        for k, plane in enumerate(state):
+            field, intensity = optics_step(field, plane, k)
+            torque[k] = theta_drive(plane, intensity, b=b, bi=bi, xp=xp)
+        return torque
+
+    elastic = xp.empty_like(theta)
+    for k, plane in enumerate(theta):
+        elastic[k] = laplacian_dirichletx_periody(
+            plane, dx, dy, theta_bc=theta_bc, xp=xp)
+    # One flux per internal face. The two exterior fluxes are zero.
+    flux = q * (theta[1:] - theta[:-1])
+    elastic[:-1] += flux
+    elastic[1:] -= flux
+    del flux
+    old_drive = drive(theta)
+    base = half_dt * (2 * elastic + old_drive)
+    del elastic
+
+    def update(torque):
+        increment = _solve_stack(base + half_dt * torque, half_dt=half_dt,
+                                 q=q, off=off, diag=diag, xp=xp)
+        return _enforce(theta + increment, clamp=clamp, xp=xp)
+
+    guess = update(old_drive)
+    del old_drive
+    for _ in range(max_iter):
+        new = update(drive(guess))
+        rms = float(xp.sqrt(xp.mean((new - guess)**2)))
+        if not math.isfinite(rms):
+            raise FloatingPointError("Nonfinite longitudinal director update")
+        if rms <= tol_update:
+            return new
+        guess = new
+    raise RuntimeError(f"Longitudinal Picard iteration failed after {max_iter} corrections "
+                       f"(RMS update {rms:.4g}). Reduce dt or increase max_picard_iter.")

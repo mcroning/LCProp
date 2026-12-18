@@ -9,17 +9,20 @@ validation narratives.
 ## Coordinates, state, and units
 
 The physical runtime grid uses micrometres. The LC director solvers use
-dimensionless transverse coordinates
+dimensionless coordinates
 
 ```text
 u = 2 x / d
 v = 2 y / d
+w = 2 z / d
 ```
 
-where `d = x_aperture_um` is the LC thickness. The established discrete
-spacings are `du = 2/(Nx - 1)` and `dv = du*(dy_um/dx_um)`. They are solver
-spacings and are not inferred from the cell-centred physical coordinate
-arrays.
+where `d = x_aperture_um` is the LC thickness. The optical and director
+grids share cell centres. Their spacings are `du = 2/Nx`,
+`dv = 2 dy_um/d` and `dw = 2 dz_um/d`. The requested length must equal a
+positive whole number of steps to within two binary64 units in the last
+place. For incompatible input the error suggests an equal spacing. No
+step or length is changed automatically.
 
 The material state is the director angle `theta` in radians. Static
 self-consistent results retain one accepted director plane per longitudinal
@@ -35,10 +38,19 @@ At one longitudinal slice, the normalized fully nonlinear static equation is
 0 = laplacian_uv(theta) + (b + bi I) sin(2 theta).
 ```
 
-The x boundary rows have the prescribed Dirichlet value `theta_bc`; y is
-periodic. The director remains within the declared `theta_min`/`theta_max`
-clamp. The dark-bias initial condition is the exact one-dimensional
-Jacobi-elliptic equilibrium, tiled in y.
+The x walls lie half a cell outside the first and last samples. Each
+ghost angle is `2 theta_bc - theta_adjacent`, so their midpoint is the
+prescribed wall angle. All cells contribute to the residual. The y
+direction is periodic. The implicit solve uses a sine transform in x
+on CPU or an equivalent endpoint correction for batched tridiagonal
+solvers. Both use the periodic Fourier basis in y.
+
+The analytic dark profile seeds a discrete Newton solve. For zero
+anchoring angle the first discrete mode appears at
+`b = 2 sin²(pi/(2 Nx))/du²`. The solver selects the positive branch
+above that threshold. The equilibrium is tiled in y. If the initial
+angle is exactly zero everywhere, torque can vanish even above an
+optical threshold. A zero residual alone does not demonstrate stability.
 
 The electrical coefficient is dimensionless:
 
@@ -52,10 +64,21 @@ V, and `delta_epsilon` is dimensionless.
 The optical coefficient has units of square micrometres:
 
 ```text
-bi = (ne^2 - no^2) d^2 P / (8 c K),
+bi = (ne^2 - no^2) d^2 P / (8 no c K),
 ```
 
-with SI conversion applied in the implementation. `P` is the total enabled
+with SI conversion applied in the implementation. New LC requests use
+`ordinary_index_v1`. The scalar irradiance relation is
+`P I = no ε0 c |E_peak|² / 2`. This fixed impedance approximation is
+independent of the propagation reference. It neglects polarization and
+walk-off corrections to the power conversion.
+
+Untagged saved LC requests are read as `legacy_v1` (denominator 8 c K).
+Use this setting for reproduction. For equivalent optical drive in a new
+request, select the ordinary index and multiply every original incident
+power by no. Absolute irradiance scales by no, while power fractions and
+normalized fields remain unchanged for identical discretization and inputs.
+Do not switch conventions during a checkpoint continuation. `P` is the total enabled
 incident power. The launched channel fields are normalized so the director
 intensity `I` is in `1/um^2`; consequently `bi I` is dimensionless.
 
@@ -68,16 +91,26 @@ update is
 ```text
 partial_t theta = laplacian_uv(theta)
                 + (b + bi I) sin(2 theta)
-                + gamma_z partial_zz theta.
+                + gamma_z partial_ww theta.
 ```
 
 The optional longitudinal term uses the centred neighbor expression
-`gamma_z*(theta_prev - 2 theta + theta_next)/dz^2`; endpoint slices repeat
-their missing neighbor. `gamma_z=0` is the GUI/default contract. `dt` and
+`gamma_z*(theta_prev - 2 theta + theta_next)/dw^2`. At each end the ghost equals
+the adjacent interior sample (zero flux). A dimensionless `gamma_z=1` gives isotropic
+curvature. For nonzero coupling, the full elastic operator L acts at
+both endpoints. With s = dt/(2 mobility) and F the existing drive, solve
+(I - s L) delta = 2 s L(theta_old) + s (F_old + F_trial).
+The increment has homogeneous wall data. A cell-centred cosine transform
+in z reduces the implicit problem to independent transverse solves.
+Each Picard correction recomputes the light from the same entrance on
+the trial stack. Failure to satisfy the RMS update tolerance aborts
+the interval. Coupled restarts require the stack_cn_neumann_v1 marker.
+This path needs additional stack storage and optical passes.
+Check timestep convergence separately when coupling is nonzero. `gamma_z=0` is the GUI/default contract. `dt` and
 `Nt` are explicit fixed material-time controls. The solver does not infer a
 physical time unit or stop automatically at steady state.
 
-Each accepted material interval uses one complete optical pass from the
+At zero coupling each accepted material interval uses one complete optical pass from the
 entrance field through the frozen prior director stack. Every slice is then
 updated from the corresponding midpoint optical intensity. Cancellation is
 accepted only between complete material intervals, so a checkpoint always
@@ -177,8 +210,14 @@ refreshed optical midpoint calculation, and carries only the accepted optical
 field into the next slice. The selected optical boundary is applied to every
 actual midpoint propagation.
 
-Scientific convergence requires both configured static residual RMS and
-maximum-residual qualifications. Optional director-update thresholds do not
+By default the refreshed residual must pass two tests. Its RMS and
+maximum absolute value must each be at most 0.0001 times the corresponding
+norm of `bi I_mid sin(2 theta_dark)`. The absolute ceilings remain in force. To avoid dividing by zero,
+each relative target has a floor of
+`max(1e-11, 32 eps64 (du^-2 + dv^-2))`. Single precision can fail this
+test. Use double precision for weak signals. Setting `static_relative_tol`
+to `None` explicitly selects absolute-only checks. The default budget is
+600 iterations per optical pass and three passes per slice. Optional director-update thresholds do not
 replace residual acceptance. Execution may finish while one or more slices
 remain nonconverged; the result retains `all_slices_converged=False`,
 per-slice termination reasons, and residual diagnostics, and the GUI reports
@@ -241,3 +280,13 @@ The executable contracts are owned by:
 Historical derivations, validation campaigns, performance studies, and
 rejected approaches are Research records, not dependencies of this Product
 contract.
+
+
+## Continuing older LC work
+
+New grid summaries identify `cell_centres_reflected_dirichlet_v1`.
+Resume older checkpoints in their original solver. A stored array from
+the former mesh cannot seed continuation or static-to-TD transfer on
+the new mesh. Older schema-3 static experiments keep their saved
+iteration budgets and receive the new relative tolerance by default.
+Check reported convergence when reusing a small budget.

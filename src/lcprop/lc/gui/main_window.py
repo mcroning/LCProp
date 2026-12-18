@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from lcprop.core.context import integral_slices
 from lcprop.gui.runtime_status import RuntimeStatusLabel, reserve_button_text
 
 from lcprop.gui.layout import FlowLayout, application_layout
@@ -1045,9 +1046,10 @@ class LCPropMainWindow(QWidget):
         lines = [
             f"Experiment: {self.experiment_panel.current_experiment()}",
             f"Runner: {self.runner.name}",
-            f"Grid: {base_req.grid.Nx} × {base_req.grid.Ny}, Nz≈{round(base_req.grid.z_length_um / base_req.grid.dz_um)}",
+            f"Grid: {base_req.grid.Nx} × {base_req.grid.Ny}, Nz={integral_slices(base_req.grid.z_length_um, base_req.grid.dz_um)}",
             f"Aperture: x={base_req.grid.x_aperture_um:g} µm, y={base_req.grid.y_aperture_um:g} µm",
             f"z length: {base_req.grid.z_length_um:g} µm, dz={base_req.grid.dz_um:g} µm",
+            f"Optical power convention: {base_req.material.optical_power_convention}",
             f"Material: ne={base_req.material.ne:g}, no={base_req.material.no:g}, K={base_req.material.K:g}, Δε={base_req.material.delta_epsilon:g}",
             f"Bias: V={base_req.bias.V_bias:g} V, theta_bc={base_req.bias.theta_bc:g} rad",
             f"Beams: {len(channels)} enabled, total P={total_power_mW:g} mW",
@@ -1093,6 +1095,7 @@ class LCPropMainWindow(QWidget):
             lines.extend([
                 f"Static max coupled passes: {base_req.solver.resolved_static_max_coupled_passes}",
                 f"Static max relax iterations/pass: {base_req.solver.static_max_relax_iterations}",
+                f"Static relative residual tolerance: {base_req.solver.static_relative_tol}",
                 f"Static residual RMS tolerance: {base_req.solver.static_residual_rms_tol}",
                 f"Static residual max tolerance: {base_req.solver.static_residual_max_tol}",
                 f"Static Δθ RMS tolerance: {base_req.solver.resolved_delta_theta_rms_tol}",
