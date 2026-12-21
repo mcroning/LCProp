@@ -26,7 +26,9 @@ class SolverPanel(QWidget):
             "Refine with transverse eigensolver"
         )
         self.refine_transverse_checkbox.setChecked(False)
-        self.max_iterations = spin_box(1, 1000, 3)
+        self.max_iterations = spin_box(
+            1, 1000, StaticSolverOptions().static_max_coupled_passes
+        )
         self.max_relax_iterations = spin_box(
             1, 2**31 - 1, StaticSolverOptions().static_max_relax_iterations
         )

@@ -116,6 +116,14 @@ dielectric anisotropy, bias voltage, and x-boundary director angle. **Solver**
 shows the static strategy, coupled-pass limit, TD step count/timestep, and
 soliton controls applicable to the selected experiment.
 
+New static GUI experiments and StaticSolverOptions default to at most ten
+coupled passes per slice. The local self-consistent march stops early when
+the refreshed residual meets the existing tolerances. Within each pass,
+every tenth Crank–Nicolson relaxation step averages its input and output
+directors to damp alternating errors. The count restarts when the optical
+source changes. Saved explicit pass limits are retained. Rerunning a saved
+experiment uses the new damping and can change convergence and results.
+
 LC production workflows currently execute with NumPy. Headless static and TD
 requests support NumPy float64/complex128 and float32/complex64; the LC GUI
 represents the conservative float64 choice. The GUI does not expose PR's

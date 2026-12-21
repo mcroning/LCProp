@@ -48,7 +48,7 @@ def _to_numpy(a: Any) -> np.ndarray:
 
 
 def build_cosine_bias_2d(bias: BiasSpec, grid: RuntimeGrid) -> Array:
-    """Return a smooth x-dependent theta seed with Dirichlet x rows."""
+    """Return a smooth x-dependent theta seed sampled at cell centers with Dirichlet x walls."""
 
     bias.validate()
     xp = grid.xp
