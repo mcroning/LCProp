@@ -98,7 +98,7 @@ class StaticSolverOptions:
     static_delta_theta_rms_tol: Optional[float] = None
     static_delta_theta_max_tol: Optional[float] = None
     static_max_relax_iterations: int = 600
-    static_max_coupled_passes: int = 3
+    static_max_coupled_passes: int = 10
     record_iteration_history: bool = True
     static_relative_tol: Optional[float] = 1e-4
 

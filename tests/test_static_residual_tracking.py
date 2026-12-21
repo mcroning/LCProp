@@ -114,7 +114,7 @@ def test_legacy_static_tolerances_map_only_to_update_criteria():
 
     assert options.resolved_delta_theta_rms_tol == 1.0e-4
     assert options.resolved_delta_theta_max_tol == 2.0e-4
-    assert options.resolved_static_max_coupled_passes == 3
+    assert options.resolved_static_max_coupled_passes == 10
     assert options.static_residual_rms_tol == 0.005
     assert options.static_residual_max_tol == 0.02
 
@@ -331,3 +331,74 @@ def test_static_residual_cupy_when_available():
         xp=cp,
     )
     assert metrics == {"residual_rms": 0.0, "residual_max": 0.0}
+
+
+def test_static_pair_average_restarts_with_each_optical_source(monkeypatch):
+    """Only steps 10 and 20 of each pass use the two-iterate mean."""
+    request = _request(static_max_relax_iterations=21, static_max_coupled_passes=2)
+    inputs = []
+
+    def increment(theta, *args, **kwargs):
+        inputs.append(theta.copy())
+        return theta + 0.001
+
+    monkeypatch.setattr(static_workflow, "cn_trapezoid_picard_step", increment)
+    result = run_static(request)
+    assert len(inputs) == len(result.iteration_records) == 3 * 2 * 21
+    for i, rec in enumerate(result.iteration_records):
+        step = 0.0005 if rec.relax_iteration in (10, 20) else 0.001
+        assert rec.delta_theta_max == pytest.approx(step)
+        expected = inputs[i] + step
+        if i + 1 < len(inputs):
+            np.testing.assert_allclose(inputs[i + 1], expected)
+        if rec.relax_iteration == 21 and rec.coupled_pass == 2:
+            np.testing.assert_allclose(result.theta_final[rec.z_index], expected)
+    assert not result.all_slices_converged
+
+
+def test_dark_bias_satisfies_static_stencil_including_wall_cells():
+    from lcprop.lc.bias import build_exact_bias_2d
+
+    request = _request()
+    grid = make_grid(
+        GridSpec(Nx=512, Ny=32, x_aperture_um=200.0), real_dtype=np.float64
+    )
+    norm = make_lc_spatial_normalization(grid)
+    theta = build_exact_bias_2d(request.bias, grid, request.material)
+    assert theta.max() > 0.1
+    residual = static_director_residual(
+        theta, np.zeros_like(theta), b=resolved_b(request.material, request.bias),
+        bi=0.0, dx=norm.du, dy=norm.dv, theta_bc=request.bias.theta_bc,
+    )
+    assert np.max(np.abs(residual)) < 1e-8
+
+
+@pytest.mark.slow
+def test_high_power_collision_converges_through_first_focus():
+    """Retain the 200-step inner budget and torque convention of the saved run."""
+    left = BeamChannel(
+        name="left", coherence_group="left", power_mW=6.0, w1_um=5.0, w2_um=5.0,
+        x0_um=-43.744331762962, theta_ext_rad=0.13305249857336546,
+        phi_rad=6.273459840927525,
+    )
+    right = BeamChannel(
+        name="right", coherence_group="right", power_mW=3.0, w1_um=5.0, w2_um=5.0,
+        x0_um=43.744331762962, y0_um=-1.2952380952380942,
+        theta_ext_rad=-0.13241466565303553, phi_rad=6.268526408251212,
+    )
+    request = StaticRunRequest(
+        grid=GridSpec(Nx=512, Ny=256, x_aperture_um=200, y_aperture_um=100,
+                      dz_um=5, z_length_um=55),
+        material=LCMaterial(no=1.5, ne=1.7, K=7e-12, delta_epsilon=13.0,
+                            optical_power_convention="legacy_v1"),
+        bias=BiasSpec(V_bias=0.9144),
+        beams=BeamStack(channels=(left, right)),
+        solver=StaticSolverOptions(workflow=_workflow(), static_max_relax_iterations=200),
+        output=OutputOptions(save_slices=True),
+    )
+    result = run_static(request)
+    assert result.completed_slices == 11
+    assert result.all_slices_converged
+    assert result.max_final_residual_rms <= 0.005
+    assert result.max_final_residual_max <= 0.02
+    assert all(s.optical_passes <= 10 for s in result.slice_summaries)

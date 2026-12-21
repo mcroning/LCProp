@@ -674,6 +674,11 @@ def _run_local_self_consistent_zmarch(
                     clamp=(request.bias.theta_min, request.bias.theta_max),
                     xp=xp,
                 )
+                # Damp alternating, slowly decaying Crank–Nicolson modes.
+                # Pair only iterates sharing the same optical source. Measure
+                # the actual update and residual on the resulting director.
+                if relax_iteration % 10 == 0:
+                    theta = (theta_previous + theta) * 0.5
                 total_relax_iterations += 1
                 final_delta_rms, final_delta_max = update_metrics(
                     theta,

@@ -6,16 +6,19 @@ from lcprop.lc.bias_cosine import build_cosine_bias_2d
 from lcprop.lc.bias import stack_theta, build_bias
 
 
-def test_cosine_bias_shape_and_boundary_rows():
+def test_cosine_bias_at_cell_centers():
     grid = make_grid(GridSpec(Nx=64, Ny=32, z_length_um=50.0))
     bias = BiasSpec(theta_bc=0.0)
 
     theta = build_cosine_bias_2d(bias, grid)
 
     assert theta.shape == (64, 32)
-    assert np.allclose(theta[0, :], 0.0)
-    assert np.allclose(theta[-1, :], 0.0)
-    assert theta.max() > 0.5
+    # The first and last samples lie half a cell inside the physical walls.
+    u = (np.arange(grid.Nx) + 0.5) / grid.Nx
+    expected = (np.pi / 4) * np.sin(np.pi * u)
+    np.testing.assert_allclose(
+        theta, np.broadcast_to(expected[:, None], theta.shape), atol=2e-7, rtol=0
+    )
 
 
 def test_cosine_bias_uses_theta_center():

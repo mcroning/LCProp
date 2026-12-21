@@ -819,6 +819,7 @@ def test_legacy_lc_static_budget_survives_gui_edit_and_save(app, tmp_path, strat
     source.experiment_panel.set_current_experiment(LC_STATIC_EXPERIMENT)
     source.solver_panel.workflow.setCurrentText(strategy)
     assert source.build_request().solver.static_max_relax_iterations == 600
+    assert source.build_request().solver.static_max_coupled_passes == 10
     path = tmp_path / "legacy.lcprop.json"
     source.save_experiment_to(path)
     source.close()
@@ -827,6 +828,8 @@ def test_legacy_lc_static_budget_survives_gui_edit_and_save(app, tmp_path, strat
     del payload["material"]["optical_power_convention"]
     del payload["solver"]["static_relative_tol"]
     payload["solver"]["static_max_relax_iterations"] = 200
+    payload["solver"]["max_iterations"] = 3
+    payload["solver"]["static_max_coupled_passes"] = 3
     path.write_text(json.dumps(document), encoding="utf-8")
 
     target = LCPropMainWindow()
@@ -834,6 +837,7 @@ def test_legacy_lc_static_budget_survives_gui_edit_and_save(app, tmp_path, strat
     assert loaded.solver.workflow.strategy == strategy
     assert loaded.material.optical_power_convention == "legacy_v1"
     assert target.solver_panel.max_relax_iterations.value() == 200
+    assert target.solver_panel.max_iterations.value() == 3
     assert target.build_request() == loaded
     target.solver_panel.max_iterations.setValue(4)
     edited = tmp_path / "edited.lcprop.json"
