@@ -1,0 +1,25 @@
+{
+  "label": "desktop-d3d4f29-a0bf810",
+  "python": "3.12.13",
+  "requirements_sha256": "9a7bcb14bd953cee82eddaa33a528e3bbe8b87746b67d352a402f39e32a18cea",
+  "sources": {
+    "LCProp": {
+      "commit": "d3d4f2936680425c0b98f8ec0dd036e0c3377664",
+      "sha256": "8a07529140e4bf08019b9ee0963eeedc0b85901cdee2a6920f644b53df1732f6"
+    },
+    "LaunchPlane": {
+      "commit": "a0bf810eaa64696932fd43999f67c051a30f97d6",
+      "sha256": "5592dbd0e667cf60dadecf3216a76368fca295fff6b697abd3ae5c251333e4e4"
+    }
+  },
+  "overlays": [
+    {
+      "source": "LCProp",
+      "path": "src/lcprop/gui/workspace.py",
+      "file": "overlays/workspace.py",
+      "before_sha256": "cc8dedd930ac8ac1afa463e90aa268637f9fa0fe659d58471c29e540a011fcbd",
+      "sha256": "a0e6dc0014effae270ac4cdf34a55364eb85c0e0652990ca93c0f25b9b3e24df",
+      "installed_path": "lcprop/gui/workspace.py"
+    }
+  ]
+}

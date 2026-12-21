@@ -5,37 +5,86 @@ applications. For headless Python use, see the [engine quick start](../developer
 The [Colab notebooks](../../README.md#optional-colab-notebooks) are an optional
 browser interface with their own published release and qualification.
 
+## Install on a Mac
+
+Use an Apple silicon Mac with macOS 14 or newer, internet access and several
+GB of free space for each copy. The installer supplies Python 3.12.13 and its
+[requirements](desktop-macos-arm64-requirements.txt). You do not need to set up
+Python, Git or a package manager first.
+
+1. Download [LCProp-Mac.zip](LCProp-Mac.zip) from this revision. On GitHub, use
+   **Download raw file** if the link opens a file page. Older ZIPs contain the
+   earlier Beam layout.
+2. Unzip it and keep the folder together. In Terminal, type `cd ` with a trailing
+   space, drag the extracted **LCProp-Mac** folder into Terminal and press Return.
+3. Run **one** command from the choices below. Each creates a new folder under
+   `~/Applications/LCProp-Installations`. Your existing copies, shortcuts and
+   saved data stay in place.
+4. Wait for **SUCCESS**. In the folder printed by the installer, double-click
+   **Open LC.command** or **Open PR.command**. Keep that folder in place.
+   Check **Beam** in each app. At the default window size, you should see all
+   parameters down to the read-only kx and ky values.
+
+If installation stops, read the last error and the new folder's `install.log`
+if present. Do not use a folder marked `INCOMPLETE`. Fix the reported problem
+and repeat the command. The installer creates another folder on each attempt.
+
+### Fresh copy
+
+Use this also if your older copy was installed manually or has no `receipt.json`.
+
+```bash
+bash ./Install.command
+```
+
+### Update an older copy
+
+Use the **new** ZIP. Replace the quoted example below with the path to the
+previous installation folder containing `receipt.json`. You can drag that
+folder from Finder after typing the command through `--previous `.
+
+```bash
+bash ./Install.command --mode update --previous "/path/to/older-copy"
+```
+
+The installer checks the previous receipt and creates the new build alongside
+it. Existing shortcuts keep their current targets. Open the new launchers to
+check the update before changing any shortcuts.
+
+### Reinstall the same build
+
+Use this when the selected copy already has the same source revisions,
+display fix, Python and requirements. Update rejects identical builds, and
+reinstall rejects different builds.
+
+```bash
+bash ./Install.command --mode reinstall --previous "/path/to/same-build"
+```
+
 ## Desktop source reference
 
-The native LC and PR startup check used these sources on Apple silicon
-with CPython 3.12.13 and Qt's macOS Cocoa backend.
-
-| Component | Source revision | Distribution label |
+| Component | Merged source | Distribution label |
 | --- | --- | --- |
-| LCProp | [`9d3fa6abe074a298843a800cbc4ece1226bb4ba6`](https://github.com/mcroning/LCProp/commit/9d3fa6abe074a298843a800cbc4ece1226bb4ba6) | `0.4.0` |
-| LaunchPlane | [`b71d125eb08074b0992dc849a5f4fc39e45eabc2`](https://github.com/mcroning/LaunchPlane/commit/b71d125eb08074b0992dc849a5f4fc39e45eabc2) | `0.1.0.dev0` |
+| LCProp | [`d3d4f2936680425c0b98f8ec0dd036e0c3377664`](https://github.com/mcroning/LCProp/commit/d3d4f2936680425c0b98f8ec0dd036e0c3377664) | `0.5.0rc5` |
+| LaunchPlane | [`a0bf810eaa64696932fd43999f67c051a30f97d6`](https://github.com/mcroning/LaunchPlane/commit/a0bf810eaa64696932fd43999f67c051a30f97d6) | `0.1.0.dev0` |
 
-LaunchPlane supplies the beam editor. LCProp requires exactly schema 4 and the
-matching preview API. Use the companion revision in the table. Package version
-labels alone do not identify either checkout.
+Both installation methods include the [revised Beam editor](https://github.com/mcroning/LaunchPlane/pull/2)
+for LC and PR. LCProp requires LaunchPlane schema 4 and the matching preview API.
+Use the commit IDs to identify the build. The version labels alone are ambiguous.
 
-The maintainer visually checked the startup input-intensity preview and the
-waiting state for longitudinal cuts in both applications. Both exited cleanly.
-Minimum window size remains a layout follow-up. The check used staged LCProp
-source, LaunchPlane files from the pinned companion build, and hash-verified
-dependency wheels. A subsequent fresh install following the commands below
-also passed on macOS 26.6.2 arm64 with Python 3.12.13. The maintainer opened and
-closed both installed apps at defaults. Use the source installation below for
-this pairing. Other operating systems, production solves, GPU use, and Slurm
-are outside these startup checks.
+The [Mac installer](../../tools/mac) also applies a startup intensity
+display fix to its new copy. It sets the initial color scale from the preview
+without changing intensity data. The manual source commands below omit that
+extra display fix. The [installer profile](../../tools/mac/LCProp-Mac/profile.json)
+records the source, display file and requirements checksums.
 
-## Install from source in a clean environment
+## Alternative installation from source
 
 These commands target macOS 14 or later on Apple silicon, as required by the
 recorded dependency wheels. Use an arm64 Python 3.12.13 interpreter and run
-the commands from a new, unused directory on local storage. Save the
-[desktop runtime requirements](desktop-macos-arm64-requirements.txt) from this
-guide alongside the two checkouts as `desktop-macos-arm64-requirements.txt`.
+the commands from a new, unused directory on local storage. For updates or
+reinstalls, repeat these steps in another empty directory. The commands obtain
+the runtime requirements from the pinned checkout.
 Pip checks each runtime wheel against the recorded SHA-256 and stops if a
 matching wheel is unavailable. Stop if any command fails. The build tools used by pip are resolved
 separately, so the resulting local builds may differ byte-for-byte from
@@ -47,11 +96,11 @@ source .venv/bin/activate
 python -c 'import platform, sys; assert (sys.platform, platform.machine(), sys.version_info[:3]) == ("darwin", "arm64", (3, 12, 13))'
 
 git clone --no-checkout https://github.com/mcroning/LaunchPlane.git
-git -C LaunchPlane checkout --detach b71d125eb08074b0992dc849a5f4fc39e45eabc2
+git -C LaunchPlane checkout --detach a0bf810eaa64696932fd43999f67c051a30f97d6
 git clone --no-checkout https://github.com/mcroning/LCProp.git
-git -C LCProp checkout --detach 9d3fa6abe074a298843a800cbc4ece1226bb4ba6
+git -C LCProp checkout --detach d3d4f2936680425c0b98f8ec0dd036e0c3377664
 
-python -m pip install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r desktop-macos-arm64-requirements.txt
+python -m pip install --index-url https://pypi.org/simple --require-hashes --only-binary=:all: -r LCProp/docs/user/desktop-macos-arm64-requirements.txt
 python -m pip install --no-deps ./LaunchPlane './LCProp[gui]'
 python -m pip check
 python -c 'from launchplane.serialization import SCHEMA_VERSION; assert SCHEMA_VERSION == 4, SCHEMA_VERSION'
@@ -60,7 +109,7 @@ git -C LaunchPlane rev-parse HEAD
 python -m pip freeze
 ```
 
-### Launch the applications
+### Launch the applications from the source installation
 
 From a Terminal in your macOS desktop session, activate the environment and
 launch LC or PR from the working directory.
